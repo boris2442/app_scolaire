@@ -204,19 +204,19 @@
             $studentRank = $b['rang'] ?? 'N/A';
 
             // Traitement de la photo d'identité
-$photoPath = $enrollment->student_picture ?? '';
-$defaultAvatar = $enrollment->sexe === 'F' ? 'images/defaultpictureF.png' : 'images/defaultpicture.png';
+            $photoPath = $enrollment->student_picture ?? '';
+            $defaultAvatar = $enrollment->sexe === 'F' ? 'images/defaultpictureF.png' : 'images/defaultpicture.png';
 
-if (!empty($enrollment->student_picture) && file_exists(public_path($photoPath))) {
-    $imageSrc = public_path($photoPath);
-} elseif (file_exists(public_path($defaultAvatar))) {
-    $imageSrc = public_path($defaultAvatar);
-} else {
-    $imageSrc = null;
-}
+            if (!empty($enrollment->student_picture) && file_exists(public_path($photoPath))) {
+                $imageSrc = public_path($photoPath);
+            } elseif (file_exists(public_path($defaultAvatar))) {
+                $imageSrc = public_path($defaultAvatar);
+            } else {
+                $imageSrc = null;
+            }
 
-// On vérifie si la section est 'anglophone' (en gérant la casse minuscule/majuscule)
-$isAnglophone = isset($enrollment->section) && strtolower($enrollment->section) === 'anglophone';
+            // On vérifie si la section est 'anglophone' (en gérant la casse minuscule/majuscule)
+            $isAnglophone = isset($enrollment->section) && strtolower($enrollment->section) === 'anglophone';
 
             // dd($isAnglophone);
 

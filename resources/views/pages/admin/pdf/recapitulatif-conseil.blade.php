@@ -126,29 +126,29 @@
             padding-left: 6px !important;
         }
 
-      /* Code couleur conditionnel */
-/* Code couleur conditionnel */
-.moyenne-admis {
-    color: #2563eb;
-    background-color: #eff6ff;
-    font-weight: bold;
-}
+        /* Code couleur conditionnel */
+        /* Code couleur conditionnel */
+        .moyenne-admis {
+            color: #2563eb;
+            background-color: #eff6ff;
+            font-weight: bold;
+        }
 
-.moyenne-echec {
-    color: #dc2626;
-    background-color: #fef2f2;
-    font-weight: bold;
-}
+        .moyenne-echec {
+            color: #dc2626;
+            background-color: #fef2f2;
+            font-weight: bold;
+        }
 
 
-.checkbox {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border: 1px solid #333;
-    margin-right: 2px;
-    vertical-align: middle;
-}
+        .checkbox {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border: 1px solid #333;
+            margin-right: 2px;
+            vertical-align: middle;
+        }
 
         /* Pied de page / Signatures */
         .footer-signatures {
@@ -267,11 +267,11 @@
                         {{ $row['rang'] }}
                     </td>
 
-                   <td style="font-size: 8.5px; white-space: nowrap;">
-    <span class="checkbox"></span> Ad
-    <span class="checkbox"></span> Ref
-    <span class="checkbox"></span> Ex
-</td>
+                    <td style="font-size: 8.5px; white-space: nowrap;">
+                        <span class="checkbox"></span> Ad
+                        <span class="checkbox"></span> Ref
+                        <span class="checkbox"></span> Ex
+                    </td>
                 </tr>
             @empty
                 <tr>

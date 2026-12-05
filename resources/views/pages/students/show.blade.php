@@ -13,7 +13,7 @@
         <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
             <div class="flex items-center gap-3">
                 <a href="{{ route('admin.students.index') }}"
-                    class="p-2 hover:bg-secondary rounded-lg border border-border text-muted-foreground hover:text-foreground transition-colors"
+                    class="p-2 hover:bg-secondary rounded-full border border-border text-muted-foreground hover:text-foreground transition-colors"
                     title="Retour à la liste">
                     <x-lucide-arrow-left class="w-5 h-5" />
                 </a>

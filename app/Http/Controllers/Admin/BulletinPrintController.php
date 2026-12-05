@@ -7,7 +7,6 @@ use App\Models\Classe;
 use App\Models\Inscription;
 use App\Models\School;
 use App\Models\Trimestre;
-use App\Models\Year;
 use App\Services\ScolariteService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -440,31 +439,156 @@ class BulletinPrintController extends Controller
         ];
     }
 
-    public function imprimerTableauHonneur($classeId, $trimesterId)
-    {
-        $school = DB::table('etablissements')->first();
-        $trimester = DB::table('trimestres')->where('id', $trimesterId)->first();
-        $classe = DB::table('classes')->where('id', $classeId)->first();
-        $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
+  
+public function imprimerTableauHonneur($classeId, $trimesterId)
+{
+    $school = DB::table('etablissements')->first();
+    $trimester = DB::table('trimestres')->where('id', $trimesterId)->first();
+    $classe = DB::table('classes')->where('id', $classeId)->first();
+    $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
 
-        // Récupération directe depuis la table 'bilans' (Seuil >= 12)
-        $results = DB::table('bilans')
-            ->join('inscriptions', 'bilans.inscription_id', '=', 'inscriptions.id')
-            ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
-            ->where('inscriptions.classe_id', $classeId)
-            ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-            ->where('bilans.trimestre_id', $trimesterId)
-            ->whereNull('bilans.sequence_id')
-            ->where('bilans.moyenne', '>=', 12)
-            ->select('eleves.nom', 'eleves.prenom', 'eleves.sexe', 'bilans.moyenne')
-            ->orderBy('bilans.moyenne', 'desc')
-            ->get();
-
-        $pdf = Pdf::loadView('pages.admin.pdf.tableau-honneur', compact('classe', 'trimester', 'school', 'results', 'actifYear'))
-            ->setPaper('a4', 'landscape');
-
-        return $pdf->download(str("Tableau_Honneur_{$classe->nom}")->slug('_').'.pdf');
+    if (! $school || ! $trimester || ! $classe || ! $actifYear) {
+        return redirect()->back()->with('error', 'Informations nécessaires à la génération du tableau d’honneur introuvables.');
     }
+
+    $sequenceIds = DB::table('sequences')
+        ->where('trimestre_id', $trimesterId)
+        ->orderBy('id', 'asc')
+        ->pluck('id');
+
+    if ($sequenceIds->isEmpty()) {
+        return redirect()->back()->with('error', 'Aucune séquence trouvée pour ce trimestre.');
+    }
+
+    $effectifClasse = DB::table('inscriptions')
+        ->where('classe_id', $classeId)
+        ->where('annee_scolaire_id', $actifYear->id)
+        ->count();
+
+    if ($effectifClasse === 0) {
+        return redirect()->back()->with('warning', 'Aucun élève inscrit dans cette classe pour l’année scolaire active.');
+    }
+
+    // Moyenne trimestrielle de chaque élève calculée depuis `moyennes`
+    $moyennesTrimestre = DB::table('moyennes')
+        ->join('inscriptions', 'moyennes.inscription_id', '=', 'inscriptions.id')
+        ->where('inscriptions.classe_id', $classeId)
+        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+        ->whereIn('moyennes.sequence_id', $sequenceIds)
+        ->select(
+            'moyennes.inscription_id',
+            DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_trimestre')
+        )
+        ->groupBy('moyennes.inscription_id')
+        ->pluck('moyenne_trimestre', 'inscription_id');
+
+    // Récupération des élèves éligibles (ex: moyenne >= 12)
+    $seuilHonneur = 12.00;
+
+    $results = DB::table('inscriptions')
+        ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+        ->where('inscriptions.classe_id', $classeId)
+        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+        ->select(
+            'inscriptions.id as inscription_id',
+            'eleves.nom',
+            'eleves.prenom',
+            'eleves.sexe',
+            'eleves.date_naissance',
+            'eleves.lieu_naissance'
+        )
+        ->get()
+        ->map(function ($student) use ($moyennesTrimestre, $effectifClasse) {
+            $student->moyenne = (float) ($moyennesTrimestre[$student->inscription_id] ?? 0);
+            $student->effectif = $effectifClasse;
+            return $student;
+        })
+        ->filter(fn ($student) => $student->moyenne >= $seuilHonneur)
+        ->sortByDesc('moyenne')
+        ->values();
+
+    if ($results->isEmpty()) {
+        return redirect()->back()->with('warning', "Aucun élève n’a obtenu une moyenne supérieure ou égale à {$seuilHonneur} pour ce trimestre.");
+    }
+
+    // Attribution du rang (avec gestion des ex-aequo)
+    $rangActuel = 0;
+    $precedenteMoyenne = null;
+
+    foreach ($results as $index => $row) {
+        if ($precedenteMoyenne === null || $row->moyenne < $precedenteMoyenne) {
+            $rangActuel = $index + 1;
+            $precedenteMoyenne = $row->moyenne;
+        }
+        $row->rang = $rangActuel;
+    }
+
+    $pdf = Pdf::loadView(
+        'pages.admin.pdf.tableau-honneur',
+        compact('classe', 'trimester', 'school', 'results', 'actifYear', 'effectifClasse')
+    )->setPaper('a4', 'landscape');
+
+    return $pdf->download(str("Tableau_Honneur_{$classe->nom}")->slug('_') . '.pdf');
+}
+
+    // public function imprimerTableauHonneur($classeId, $trimesterId)
+    // {
+    //     $school = DB::table('etablissements')->first();
+    //     $trimester = DB::table('trimestres')->where('id', $trimesterId)->first();
+    //     $classe = DB::table('classes')->where('id', $classeId)->first();
+    //     $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
+
+    //     if (!$actifYear || !$classe || !$trimester) {
+    //         return back()->with('error', 'Données manquantes (année active, classe ou trimestre).');
+    //     }
+
+    //     $effectifClasse = DB::table('inscriptions')
+    //         ->where('classe_id', $classeId)
+    //         ->where('annee_scolaire_id', $actifYear->id)
+    //         ->count();
+
+    //     $results = DB::table('bilans')
+    //         ->join('inscriptions', 'bilans.inscription_id', '=', 'inscriptions.id')
+    //         ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+    //         ->where('inscriptions.classe_id', $classeId)
+    //         ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+    //         ->where('bilans.trimestre_id', $trimesterId)
+    //         ->whereNull('bilans.sequence_id')
+    //         ->where('bilans.moyenne', '>=', 12)
+    //         ->select(
+    //             'eleves.nom',
+    //             'eleves.prenom',
+    //             'eleves.sexe',
+    //             'eleves.date_naissance',
+    //             'eleves.lieu_naissance',
+    //             'bilans.moyenne'
+    //         )
+    //         ->orderByDesc('bilans.moyenne')
+    //         ->get();
+
+    //     if ($results->isEmpty()) {
+    //         return back()->with('warning', 'Aucun élève n’a obtenu une moyenne supérieure ou égale à 12 pour ce trimestre.');
+    //     }
+
+    //     // Calcul du rang (gestion des ex-aequo)
+    //     $rangActuel = 0;
+    //     $precedenteMoyenne = null;
+    //     foreach ($results as $index => $row) {
+    //         if ($precedenteMoyenne === null || (float) $row->moyenne < (float) $precedenteMoyenne) {
+    //             $rangActuel = $index + 1;
+    //             $precedenteMoyenne = $row->moyenne;
+    //         }
+    //         $row->rang = $rangActuel;
+    //         $row->effectif = $effectifClasse;
+    //     }
+
+    //     $pdf = Pdf::loadView(
+    //         'pages.admin.pdf.tableau-honneur',
+    //         compact('classe', 'trimester', 'school', 'results', 'actifYear')
+    //     )->setPaper('a4', 'landscape');
+
+    //     return $pdf->download(str("Tableau_Honneur_{$classe->nom}")->slug('_') . '.pdf');
+    // }
 
     public function imprimerStatsClasse($classeId, $trimesterId)
     {
@@ -1017,675 +1141,657 @@ class BulletinPrintController extends Controller
     //     return $pdf->download(str("Bulletin_Annuel_{$classe->nom}")->slug('_').'.pdf');
     // }
 
+    public function imprimerClasseAnnuel($classeId)
+    {
+        $school = DB::table('etablissements')->first();
 
+        $actifYear = DB::table('annee_scolaires')
+            ->where('est_active', 1)
+            ->first();
 
-public function imprimerClasseAnnuel($classeId)
-{
-    $school = DB::table('etablissements')->first();
+        if (! $actifYear) {
+            abort(500, 'Aucune année scolaire active configurée.');
+        }
 
-    $actifYear = DB::table('annee_scolaires')
-        ->where('est_active', 1)
-        ->first();
+        // 🔒 Vérification de la clôture des séquences
+        $unClosedSequences = DB::table('sequences')
+            ->join(
+                'trimestres',
+                'sequences.trimestre_id',
+                '=',
+                'trimestres.id'
+            )
+            ->where('trimestres.annee_scolaire_id', $actifYear->id)
+            ->where('sequences.is_closed', 0)
+            ->exists();
 
-    if (! $actifYear) {
-        abort(500, 'Aucune année scolaire active configurée.');
-    }
+        if ($unClosedSequences) {
+            return redirect()
+                ->back()
+                ->with(
+                    'error',
+                    'Impossible d\'imprimer les bulletins annuels : toutes les séquences de l\'année doivent être closes.'
+                );
+        }
 
-    // 🔒 Vérification de la clôture des séquences
-    $unClosedSequences = DB::table('sequences')
-        ->join(
-            'trimestres',
-            'sequences.trimestre_id',
-            '=',
-            'trimestres.id'
-        )
-        ->where('trimestres.annee_scolaire_id', $actifYear->id)
-        ->where('sequences.is_closed', 0)
-        ->exists();
+        // =========================================================
+        // 1. Récupération des trimestres et séquences
+        // =========================================================
 
-    if ($unClosedSequences) {
-        return redirect()
-            ->back()
-            ->with(
-                'error',
-                'Impossible d\'imprimer les bulletins annuels : toutes les séquences de l\'année doivent être closes.'
-            );
-    }
-
-    // =========================================================
-    // 1. Récupération des trimestres et séquences
-    // =========================================================
-
-    $trimestres = DB::table('trimestres')
-        ->where('annee_scolaire_id', $actifYear->id)
-        ->orderBy('id', 'asc')
-        ->get();
-
-    $sequencesParTrimestre = [];
-    $allSequenceIds = [];
-
-    foreach ($trimestres as $trimestre) {
-
-        $seqs = DB::table('sequences')
-            ->where('trimestre_id', $trimestre->id)
+        $trimestres = DB::table('trimestres')
+            ->where('annee_scolaire_id', $actifYear->id)
             ->orderBy('id', 'asc')
             ->get();
 
-        $sequencesParTrimestre[$trimestre->id] = $seqs;
+        $sequencesParTrimestre = [];
+        $allSequenceIds = [];
 
-        foreach ($seqs as $sequence) {
-            $allSequenceIds[] = $sequence->id;
+        foreach ($trimestres as $trimestre) {
+
+            $seqs = DB::table('sequences')
+                ->where('trimestre_id', $trimestre->id)
+                ->orderBy('id', 'asc')
+                ->get();
+
+            $sequencesParTrimestre[$trimestre->id] = $seqs;
+
+            foreach ($seqs as $sequence) {
+                $allSequenceIds[] = $sequence->id;
+            }
         }
-    }
 
-    // =========================================================
-    // 2. Vérification de la classe
-    // =========================================================
+        // =========================================================
+        // 2. Vérification de la classe
+        // =========================================================
 
-    $classe = DB::table('classes')
-        ->where('id', $classeId)
-        ->first();
+        $classe = DB::table('classes')
+            ->where('id', $classeId)
+            ->first();
 
-    if (! $classe) {
-        abort(404, 'Classe introuvable.');
-    }
+        if (! $classe) {
+            abort(404, 'Classe introuvable.');
+        }
 
-    // =========================================================
-    // 3. Récupération des élèves inscrits
-    // =========================================================
+        // =========================================================
+        // 3. Récupération des élèves inscrits
+        // =========================================================
 
-    $enrollments = DB::table('inscriptions')
-        ->join(
-            'eleves',
-            'inscriptions.eleve_id',
-            '=',
-            'eleves.id'
-        )
-        ->join(
-            'classes',
-            'inscriptions.classe_id',
-            '=',
-            'classes.id'
-        )
-        ->join(
-            'annee_scolaires',
-            'inscriptions.annee_scolaire_id',
-            '=',
-            'annee_scolaires.id'
-        )
-        ->where('inscriptions.classe_id', $classeId)
-        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-        ->select(
-            'inscriptions.id as inscription_id',
-            'inscriptions.classe_id',
-            'inscriptions.est_redoublant',
-            'inscriptions.annee_scolaire_id',
-            'eleves.nom as eleve_nom',
-            'eleves.photo as student_picture',
-            'eleves.prenom as eleve_prenom',
-            'eleves.matricule',
-            'eleves.sexe',
-            'eleves.date_naissance',
-            'eleves.lieu_naissance',
-            'classes.nom as classe_nom',
-            'classes.section',
-            'annee_scolaires.libelle as annee_libelle'
-        )
-        ->get();
-
-    $totalStudentsInClass = $enrollments->count();
-
-    $enrollmentIds = $enrollments->pluck('inscription_id');
-
-    // =========================================================
-    // 4. Discipline de TOUS les élèves
-    //    Une seule requête SQL pour toute la classe
-    // =========================================================
-
-    $disciplineStats = DB::table('suivi_disciplinaires')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->select(
-            'inscription_id',
-            DB::raw('COALESCE(SUM(absences), 0) as total_absences'),
-            DB::raw('COALESCE(SUM(retards), 0) as total_retards'),
-            DB::raw('COALESCE(SUM(avertissements), 0) as total_avertissements'),
-            DB::raw('COALESCE(SUM(blames), 0) as total_blames'),
-            DB::raw('COALESCE(SUM(suspensions), 0) as total_suspensions'),
-            DB::raw('COALESCE(SUM(exclusions), 0) as total_exclusions')
-        )
-        ->groupBy('inscription_id')
-        ->get()
-        ->keyBy('inscription_id');
-
-    // =========================================================
-    // 5. Charger les matières
-    // =========================================================
-
-    $matieres = DB::table('classe_matiere')
-        ->join(
-            'matieres',
-            'classe_matiere.matiere_id',
-            '=',
-            'matieres.id'
-        )
-        ->leftJoin(
-            'groupes_matieres',
-            'matieres.groupe_matiere_id',
-            '=',
-            'groupes_matieres.id'
-        )
-        ->leftJoin('affectations', function ($join) use (
-            $classeId,
-            $actifYear
-        ) {
-            $join->on(
-                'affectations.matiere_id',
+        $enrollments = DB::table('inscriptions')
+            ->join(
+                'eleves',
+                'inscriptions.eleve_id',
                 '=',
-                'classe_matiere.matiere_id'
+                'eleves.id'
             )
-                ->where(
-                    'affectations.classe_id',
+            ->join(
+                'classes',
+                'inscriptions.classe_id',
+                '=',
+                'classes.id'
+            )
+            ->join(
+                'annee_scolaires',
+                'inscriptions.annee_scolaire_id',
+                '=',
+                'annee_scolaires.id'
+            )
+            ->where('inscriptions.classe_id', $classeId)
+            ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+            ->select(
+                'inscriptions.id as inscription_id',
+                'inscriptions.classe_id',
+                'inscriptions.est_redoublant',
+                'inscriptions.annee_scolaire_id',
+                'eleves.nom as eleve_nom',
+                'eleves.photo as student_picture',
+                'eleves.prenom as eleve_prenom',
+                'eleves.matricule',
+                'eleves.sexe',
+                'eleves.date_naissance',
+                'eleves.lieu_naissance',
+                'classes.nom as classe_nom',
+                'classes.section',
+                'annee_scolaires.libelle as annee_libelle'
+            )
+            ->get();
+
+        $totalStudentsInClass = $enrollments->count();
+
+        $enrollmentIds = $enrollments->pluck('inscription_id');
+
+        // =========================================================
+        // 4. Discipline de TOUS les élèves
+        //    Une seule requête SQL pour toute la classe
+        // =========================================================
+
+        $disciplineStats = DB::table('suivi_disciplinaires')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->select(
+                'inscription_id',
+                DB::raw('COALESCE(SUM(absences), 0) as total_absences'),
+                DB::raw('COALESCE(SUM(retards), 0) as total_retards'),
+                DB::raw('COALESCE(SUM(avertissements), 0) as total_avertissements'),
+                DB::raw('COALESCE(SUM(blames), 0) as total_blames'),
+                DB::raw('COALESCE(SUM(suspensions), 0) as total_suspensions'),
+                DB::raw('COALESCE(SUM(exclusions), 0) as total_exclusions')
+            )
+            ->groupBy('inscription_id')
+            ->get()
+            ->keyBy('inscription_id');
+
+        // =========================================================
+        // 5. Charger les matières
+        // =========================================================
+
+        $matieres = DB::table('classe_matiere')
+            ->join(
+                'matieres',
+                'classe_matiere.matiere_id',
+                '=',
+                'matieres.id'
+            )
+            ->leftJoin(
+                'groupes_matieres',
+                'matieres.groupe_matiere_id',
+                '=',
+                'groupes_matieres.id'
+            )
+            ->leftJoin('affectations', function ($join) use (
+                $classeId,
+                $actifYear
+            ) {
+                $join->on(
+                    'affectations.matiere_id',
                     '=',
-                    $classeId
+                    'classe_matiere.matiere_id'
                 )
-                ->where(
-                    'affectations.annee_scolaire_id',
-                    '=',
-                    $actifYear->id
-                );
-        })
-        ->leftJoin(
-            'enseignants',
-            'affectations.enseignant_id',
-            '=',
-            'enseignants.id'
-        )
-        ->leftJoin(
-            'users',
-            'enseignants.user_id',
-            '=',
-            'users.id'
-        )
-        ->where(
-            'classe_matiere.classe_id',
-            $classeId
-        )
-        ->select(
-            'matieres.id as matiere_id',
-            'matieres.nom as matiere_nom',
-            'classe_matiere.coefficient',
-            'groupes_matieres.id as groupe_id',
-            'groupes_matieres.nom as groupe_nom',
-            'groupes_matieres.ordre as groupe_ordre',
-            DB::raw(
-                "GROUP_CONCAT(DISTINCT users.name SEPARATOR ' / ') as prof_nom"
+                    ->where(
+                        'affectations.classe_id',
+                        '=',
+                        $classeId
+                    )
+                    ->where(
+                        'affectations.annee_scolaire_id',
+                        '=',
+                        $actifYear->id
+                    );
+            })
+            ->leftJoin(
+                'enseignants',
+                'affectations.enseignant_id',
+                '=',
+                'enseignants.id'
             )
-        )
-        ->groupBy(
-            'matieres.id',
-            'matieres.nom',
-            'classe_matiere.coefficient',
-            'groupes_matieres.id',
-            'groupes_matieres.nom',
-            'groupes_matieres.ordre'
-        )
-        ->orderBy('groupes_matieres.ordre', 'asc')
-        ->get()
-        ->groupBy('groupe_id');
-
-    // =========================================================
-    // 6. Charger toutes les moyennes
-    // =========================================================
-
-    $allMoyennes = DB::table('moyennes')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->get()
-        ->groupBy('inscription_id');
-
-    // =========================================================
-    // 7. Moyennes trimestrielles de TOUS les élèves
-    //    Une seule requête au lieu d'une requête par élève/trimestre
-    // =========================================================
-
-    $moyennesTrimestrielles = DB::table('moyennes')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->whereIn('sequence_id', $allSequenceIds)
-        ->select(
-            'inscription_id',
-            'trimestre_id',
-            DB::raw(
-                'SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne'
+            ->leftJoin(
+                'users',
+                'enseignants.user_id',
+                '=',
+                'users.id'
             )
-        )
-        ->groupBy(
-            'inscription_id',
-            'trimestre_id'
-        )
-        ->get()
-        ->groupBy('inscription_id');
+            ->where(
+                'classe_matiere.classe_id',
+                $classeId
+            )
+            ->select(
+                'matieres.id as matiere_id',
+                'matieres.nom as matiere_nom',
+                'classe_matiere.coefficient',
+                'groupes_matieres.id as groupe_id',
+                'groupes_matieres.nom as groupe_nom',
+                'groupes_matieres.ordre as groupe_ordre',
+                DB::raw(
+                    "GROUP_CONCAT(DISTINCT users.name SEPARATOR ' / ') as prof_nom"
+                )
+            )
+            ->groupBy(
+                'matieres.id',
+                'matieres.nom',
+                'classe_matiere.coefficient',
+                'groupes_matieres.id',
+                'groupes_matieres.nom',
+                'groupes_matieres.ordre'
+            )
+            ->orderBy('groupes_matieres.ordre', 'asc')
+            ->get()
+            ->groupBy('groupe_id');
 
-    // =========================================================
-    // 8. Calcul des moyennes annuelles et des rangs
-    // =========================================================
+        // =========================================================
+        // 6. Charger toutes les moyennes
+        // =========================================================
 
-    $bilanAnnuelClasse = DB::table('moyennes')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->whereIn('sequence_id', $allSequenceIds)
-        ->select(
-            'inscription_id',
-            DB::raw(
-                'ROUND(
+        $allMoyennes = DB::table('moyennes')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->get()
+            ->groupBy('inscription_id');
+
+        // =========================================================
+        // 7. Moyennes trimestrielles de TOUS les élèves
+        //    Une seule requête au lieu d'une requête par élève/trimestre
+        // =========================================================
+
+        $moyennesTrimestrielles = DB::table('moyennes')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->whereIn('sequence_id', $allSequenceIds)
+            ->select(
+                'inscription_id',
+                'trimestre_id',
+                DB::raw(
+                    'SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne'
+                )
+            )
+            ->groupBy(
+                'inscription_id',
+                'trimestre_id'
+            )
+            ->get()
+            ->groupBy('inscription_id');
+
+        // =========================================================
+        // 8. Calcul des moyennes annuelles et des rangs
+        // =========================================================
+
+        $bilanAnnuelClasse = DB::table('moyennes')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->whereIn('sequence_id', $allSequenceIds)
+            ->select(
+                'inscription_id',
+                DB::raw(
+                    'ROUND(
                     SUM(total_points) /
                     NULLIF(SUM(coefficient), 0),
                     2
                 ) as moyenne_annuelle'
+                )
             )
-        )
-        ->groupBy('inscription_id')
-        ->orderByDesc('moyenne_annuelle')
-        ->get();
+            ->groupBy('inscription_id')
+            ->orderByDesc('moyenne_annuelle')
+            ->get();
 
-    $rangsAnnuels = [];
+        $rangsAnnuels = [];
 
-    $rangActuel = 1;
+        $rangActuel = 1;
 
-    foreach ($bilanAnnuelClasse as $bilan) {
+        foreach ($bilanAnnuelClasse as $bilan) {
 
-        $rangsAnnuels[$bilan->inscription_id] = [
-            'moyenne' => $bilan->moyenne_annuelle,
-            'rang' => $rangActuel++,
-        ];
-    }
-
-    // =========================================================
-    // 9. Professeur principal
-    // =========================================================
-
-    $professeurPrincipal = $this->getProfesseurPrincipal(
-        $classeId,
-        $actifYear->id
-    );
-
-    // =========================================================
-    // 10. Assemblage des bulletins
-    // =========================================================
-
-    $reportCards = [];
-
-    foreach ($enrollments as $ins) {
-
-        $id = $ins->inscription_id;
-
-        // ---------------------------------------------
-        // Discipline de cet élève
-        // ---------------------------------------------
-
-        $studentDiscipline = $disciplineStats->get($id);
-
-        // Si aucune donnée disciplinaire n'existe
-        // pour cet élève, on crée des valeurs à 0.
-        if (! $studentDiscipline) {
-            $studentDiscipline = (object) [
-                'total_absences' => 0,
-                'total_retards' => 0,
-                'total_avertissements' => 0,
-                'total_blames' => 0,
-                'total_suspensions' => 0,
-                'total_exclusions' => 0,
+            $rangsAnnuels[$bilan->inscription_id] = [
+                'moyenne' => $bilan->moyenne_annuelle,
+                'rang' => $rangActuel++,
             ];
         }
 
-        // ---------------------------------------------
-        // Moyennes de l'élève
-        // ---------------------------------------------
+        // =========================================================
+        // 9. Professeur principal
+        // =========================================================
 
-        $moyennesEleve = $allMoyennes->get(
-            $id,
-            collect()
+        $professeurPrincipal = $this->getProfesseurPrincipal(
+            $classeId,
+            $actifYear->id
         );
 
-        $notesSequences = [];
-        $coefficients = [];
+        // =========================================================
+        // 10. Assemblage des bulletins
+        // =========================================================
 
-        foreach ($moyennesEleve as $moyenne) {
+        $reportCards = [];
 
-            if ($moyenne->sequence_id) {
+        foreach ($enrollments as $ins) {
 
-                $notesSequences[
-                    $moyenne->matiere_id
-                ][$moyenne->sequence_id] = $moyenne->valeur;
+            $id = $ins->inscription_id;
+
+            // ---------------------------------------------
+            // Discipline de cet élève
+            // ---------------------------------------------
+
+            $studentDiscipline = $disciplineStats->get($id);
+
+            // Si aucune donnée disciplinaire n'existe
+            // pour cet élève, on crée des valeurs à 0.
+            if (! $studentDiscipline) {
+                $studentDiscipline = (object) [
+                    'total_absences' => 0,
+                    'total_retards' => 0,
+                    'total_avertissements' => 0,
+                    'total_blames' => 0,
+                    'total_suspensions' => 0,
+                    'total_exclusions' => 0,
+                ];
             }
 
-            if (
-                $moyenne->trimestre_id &&
-                $moyenne->matiere_id
-            ) {
-                // Moyenne de la matière pour ce trimestre
-            }
+            // ---------------------------------------------
+            // Moyennes de l'élève
+            // ---------------------------------------------
 
-            $coefficients[
-                $moyenne->matiere_id
-            ] = $moyenne->coefficient;
-        }
-
-        // ---------------------------------------------
-        // Moyennes trimestrielles
-        // ---------------------------------------------
-
-        $notesTrimestresGlobal = [];
-
-        $moyennesEleveTrimestres =
-            $moyennesTrimestrielles->get(
+            $moyennesEleve = $allMoyennes->get(
                 $id,
                 collect()
             );
 
-        foreach ($trimestres as $trimestre) {
+            $notesSequences = [];
+            $coefficients = [];
 
-            $moyenneTrimestre =
-                $moyennesEleveTrimestres->firstWhere(
-                    'trimestre_id',
-                    $trimestre->id
+            foreach ($moyennesEleve as $moyenne) {
+
+                if ($moyenne->sequence_id) {
+
+                    $notesSequences[
+                        $moyenne->matiere_id
+                    ][$moyenne->sequence_id] = $moyenne->valeur;
+                }
+
+                if (
+                    $moyenne->trimestre_id &&
+                    $moyenne->matiere_id
+                ) {
+                    // Moyenne de la matière pour ce trimestre
+                }
+
+                $coefficients[
+                    $moyenne->matiere_id
+                ] = $moyenne->coefficient;
+            }
+
+            // ---------------------------------------------
+            // Moyennes trimestrielles
+            // ---------------------------------------------
+
+            $notesTrimestresGlobal = [];
+
+            $moyennesEleveTrimestres =
+                $moyennesTrimestrielles->get(
+                    $id,
+                    collect()
                 );
 
-            $notesTrimestresGlobal[$trimestre->id] =
-                $moyenneTrimestre
-                    ? round($moyenneTrimestre->moyenne, 2)
-                    : null;
+            foreach ($trimestres as $trimestre) {
+
+                $moyenneTrimestre =
+                    $moyennesEleveTrimestres->firstWhere(
+                        'trimestre_id',
+                        $trimestre->id
+                    );
+
+                $notesTrimestresGlobal[$trimestre->id] =
+                    $moyenneTrimestre
+                        ? round($moyenneTrimestre->moyenne, 2)
+                        : null;
+            }
+
+            // ---------------------------------------------
+            // Bulletin de l'élève
+            // ---------------------------------------------
+
+            $reportCards[] = [
+                'inscription' => $ins,
+
+                'totalStudentsInClass' => $totalStudentsInClass,
+
+                'matieres' => $matieres,
+
+                'notesSequences' => $notesSequences,
+
+                'notesTrimestres' => $notesTrimestresGlobal,
+
+                'coefficients' => $coefficients,
+
+                'moyenneEleve' => $rangsAnnuels[$id]['moyenne'] ?? 0,
+
+                'rang' => $rangsAnnuels[$id]['rang'] ?? 'N/A',
+
+                'professeurPrincipal' => $professeurPrincipal,
+
+                'disciplineStats' => $studentDiscipline,
+            ];
         }
 
-        // ---------------------------------------------
-        // Bulletin de l'élève
-        // ---------------------------------------------
+        // =========================================================
+        // 11. Génération du PDF
+        // =========================================================
 
-        $reportCards[] = [
-            'inscription' => $ins,
+        $pdf = Pdf::loadView(
+            'pages.admin.pdf.bulletin-annuel',
+            compact(
+                'reportCards',
+                'trimestres',
+                'sequencesParTrimestre',
+                'school',
+                'actifYear'
+            )
+        )->setPaper('a4', 'landscape');
 
-            'totalStudentsInClass' =>
-                $totalStudentsInClass,
-
-            'matieres' =>
-                $matieres,
-
-            'notesSequences' =>
-                $notesSequences,
-
-            'notesTrimestres' =>
-                $notesTrimestresGlobal,
-
-            'coefficients' =>
-                $coefficients,
-
-            'moyenneEleve' =>
-                $rangsAnnuels[$id]['moyenne'] ?? 0,
-
-            'rang' =>
-                $rangsAnnuels[$id]['rang'] ?? 'N/A',
-
-            'professeurPrincipal' =>
-                $professeurPrincipal,
-
-            'disciplineStats' =>
-                $studentDiscipline,
-        ];
+        return $pdf->download(
+            str("Bulletin_Annuel_{$classe->nom}")
+                ->slug('_').'.pdf'
+        );
     }
 
-    // =========================================================
-    // 11. Génération du PDF
-    // =========================================================
+    // public function imprimerRecapitulatifConseil($classeId)
+    // {
+    //     $school = DB::table('etablissements')->first();
+    //     $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
 
-    $pdf = Pdf::loadView(
-        'pages.admin.pdf.bulletin-annuel',
-        compact(
-            'reportCards',
-            'trimestres',
-            'sequencesParTrimestre',
-            'school',
-            'actifYear'
-        )
-    )->setPaper('a4', 'landscape');
+    //     if (! $actifYear) {
+    //         abort(500, 'Aucune année scolaire active configurée.');
+    //     }
 
-    return $pdf->download(
-        str("Bulletin_Annuel_{$classe->nom}")
-            ->slug('_') . '.pdf'
-    );
-}
+    //     $classe = DB::table('classes')->where('id', $classeId)->first();
+    //     if (! $classe) {
+    //         abort(404, 'Classe introuvable.');
+    //     }
 
+    //     // 1. Récupérer tous les trimestres et toutes les séquences de l'année active
+    //     $trimestres = DB::table('trimestres')
+    //         ->where('annee_scolaire_id', $actifYear->id)
+    //         ->orderBy('id', 'asc')
+    //         ->get();
 
-// public function imprimerRecapitulatifConseil($classeId)
-// {
-//     $school = DB::table('etablissements')->first();
-//     $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
+    //     $allSequenceIds = DB::table('sequences')
+    //         ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
+    //         ->where('trimestres.annee_scolaire_id', $actifYear->id)
+    //         ->pluck('sequences.id');
 
-//     if (! $actifYear) {
-//         abort(500, 'Aucune année scolaire active configurée.');
-//     }
+    //     // 2. Récupérer tous les élèves inscrits dans la classe
+    //     $enrollments = DB::table('inscriptions')
+    //         ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+    //         ->where('inscriptions.classe_id', $classeId)
+    //         ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+    //         ->select(
+    //             'inscriptions.id as inscription_id',
+    //             'inscriptions.est_redoublant',
+    //             'eleves.nom',
+    //             'eleves.prenom',
+    //             'eleves.matricule',
+    //             'eleves.date_naissance'
+    //         )
+    //         ->get();
 
-//     $classe = DB::table('classes')->where('id', $classeId)->first();
-//     if (! $classe) {
-//         abort(404, 'Classe introuvable.');
-//     }
+    //     $enrollmentIds = $enrollments->pluck('inscription_id');
 
-//     // 1. Récupérer tous les trimestres et toutes les séquences de l'année active
-//     $trimestres = DB::table('trimestres')
-//         ->where('annee_scolaire_id', $actifYear->id)
-//         ->orderBy('id', 'asc')
-//         ->get();
+    //     // 3. Récupérer les moyennes trimestrielles de toute la classe en UNE SEULE requête
+    //     $moyennesTrimestrielles = DB::table('moyennes')
+    //         ->whereIn('inscription_id', $enrollmentIds)
+    //         ->whereIn('sequence_id', $allSequenceIds)
+    //         ->select(
+    //             'inscription_id',
+    //             'trimestre_id',
+    //             DB::raw('SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne')
+    //         )
+    //         ->groupBy('inscription_id', 'trimestre_id')
+    //         ->get()
+    //         ->groupBy('inscription_id');
 
-//     $allSequenceIds = DB::table('sequences')
-//         ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
-//         ->where('trimestres.annee_scolaire_id', $actifYear->id)
-//         ->pluck('sequences.id');
+    //     // 4. Calculer la moyenne annuelle et le classement de toute la classe en UNE SEULE requête (comme pour le bulletin annuel)
+    //     $bilanAnnuelClasse = DB::table('moyennes')
+    //         ->whereIn('inscription_id', $enrollmentIds)
+    //         ->whereIn('sequence_id', $allSequenceIds)
+    //         ->select(
+    //             'inscription_id',
+    //             DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_annuelle')
+    //         )
+    //         ->groupBy('inscription_id')
+    //         ->orderByDesc('moyenne_annuelle')
+    //         ->get();
 
-//     // 2. Récupérer tous les élèves inscrits dans la classe
-//     $enrollments = DB::table('inscriptions')
-//         ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
-//         ->where('inscriptions.classe_id', $classeId)
-//         ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-//         ->select(
-//             'inscriptions.id as inscription_id',
-//             'inscriptions.est_redoublant',
-//             'eleves.nom',
-//             'eleves.prenom',
-//             'eleves.matricule',
-//             'eleves.date_naissance'
-//         )
-//         ->get();
+    //     $rangsAnnuels = [];
+    //     $rangActuel = 1;
+    //     foreach ($bilanAnnuelClasse as $bilan) {
+    //         $rangsAnnuels[$bilan->inscription_id] = [
+    //             'moyenne' => $bilan->moyenne_annuelle,
+    //             'rang' => $rangActuel++,
+    //         ];
+    //     }
 
-//     $enrollmentIds = $enrollments->pluck('inscription_id');
+    //     // 5. Assemblage des données pour la vue
+    //     $recapData = [];
+    //     foreach ($enrollments as $ins) {
+    //         $id = $ins->inscription_id;
+    //         $moyennesEleveTrimestres = $moyennesTrimestrielles->get($id, collect());
 
-//     // 3. Récupérer les moyennes trimestrielles de toute la classe en UNE SEULE requête
-//     $moyennesTrimestrielles = DB::table('moyennes')
-//         ->whereIn('inscription_id', $enrollmentIds)
-//         ->whereIn('sequence_id', $allSequenceIds)
-//         ->select(
-//             'inscription_id',
-//             'trimestre_id',
-//             DB::raw('SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne')
-//         )
-//         ->groupBy('inscription_id', 'trimestre_id')
-//         ->get()
-//         ->groupBy('inscription_id');
+    //         $notesTrims = [];
+    //         foreach ($trimestres as $t) {
+    //             $mTrim = $moyennesEleveTrimestres->firstWhere('trimestre_id', $t->id);
+    //             $notesTrims[$t->id] = $mTrim ? round($mTrim->moyenne, 2) : null;
+    //         }
 
-//     // 4. Calculer la moyenne annuelle et le classement de toute la classe en UNE SEULE requête (comme pour le bulletin annuel)
-//     $bilanAnnuelClasse = DB::table('moyennes')
-//         ->whereIn('inscription_id', $enrollmentIds)
-//         ->whereIn('sequence_id', $allSequenceIds)
-//         ->select(
-//             'inscription_id',
-//             DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_annuelle')
-//         )
-//         ->groupBy('inscription_id')
-//         ->orderByDesc('moyenne_annuelle')
-//         ->get();
+    //         $recapData[] = [
+    //             'inscription' => $ins,
+    //             'moyT1' => $notesTrims[$trimestres[0]->id ?? 0] ?? null,
+    //             'moyT2' => $notesTrims[$trimestres[1]->id ?? 0] ?? null,
+    //             'moyT3' => $notesTrims[$trimestres[2]->id ?? 0] ?? null,
+    //             'moyAnnuelle' => $rangsAnnuels[$id]['moyenne'] ?? 0,
+    //             'rang' => $rangsAnnuels[$id]['rang'] ?? 'N/A',
+    //         ];
+    //     }
 
-//     $rangsAnnuels = [];
-//     $rangActuel = 1;
-//     foreach ($bilanAnnuelClasse as $bilan) {
-//         $rangsAnnuels[$bilan->inscription_id] = [
-//             'moyenne' => $bilan->moyenne_annuelle,
-//             'rang' => $rangActuel++,
-//         ];
-//     }
+    //     // Tri par ordre de mérite décroissant sur la moyenne annuelle
+    //     usort($recapData, function ($a, $b) {
+    //         return $b['moyAnnuelle'] <=> $a['moyAnnuelle'];
+    //     });
 
-//     // 5. Assemblage des données pour la vue
-//     $recapData = [];
-//     foreach ($enrollments as $ins) {
-//         $id = $ins->inscription_id;
-//         $moyennesEleveTrimestres = $moyennesTrimestrielles->get($id, collect());
+    //     $pdf = Pdf::loadView('pages.admin.pdf.recapitulatif-conseil', compact('school', 'classe', 'recapData', 'actifYear'))
+    //         ->setPaper('a4', 'landscape');
 
-//         $notesTrims = [];
-//         foreach ($trimestres as $t) {
-//             $mTrim = $moyennesEleveTrimestres->firstWhere('trimestre_id', $t->id);
-//             $notesTrims[$t->id] = $mTrim ? round($mTrim->moyenne, 2) : null;
-//         }
+    //     return $pdf->download(str("Recapitulatif_Conseil_{$classe->nom}")->slug('_') . '.pdf');
+    // }
 
-//         $recapData[] = [
-//             'inscription' => $ins,
-//             'moyT1' => $notesTrims[$trimestres[0]->id ?? 0] ?? null,
-//             'moyT2' => $notesTrims[$trimestres[1]->id ?? 0] ?? null,
-//             'moyT3' => $notesTrims[$trimestres[2]->id ?? 0] ?? null,
-//             'moyAnnuelle' => $rangsAnnuels[$id]['moyenne'] ?? 0,
-//             'rang' => $rangsAnnuels[$id]['rang'] ?? 'N/A',
-//         ];
-//     }
+    public function imprimerRecapitulatifConseil($classeId)
+    {
+        $school = DB::table('etablissements')->first();
+        $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
 
-//     // Tri par ordre de mérite décroissant sur la moyenne annuelle
-//     usort($recapData, function ($a, $b) {
-//         return $b['moyAnnuelle'] <=> $a['moyAnnuelle'];
-//     });
-
-//     $pdf = Pdf::loadView('pages.admin.pdf.recapitulatif-conseil', compact('school', 'classe', 'recapData', 'actifYear'))
-//         ->setPaper('a4', 'landscape');
-
-//     return $pdf->download(str("Recapitulatif_Conseil_{$classe->nom}")->slug('_') . '.pdf');
-// }
-
-
-
-
-
-public function imprimerRecapitulatifConseil($classeId)
-{
-    $school = DB::table('etablissements')->first();
-    $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
-
-    if (! $actifYear) {
-        abort(500, 'Aucune année scolaire active configurée.');
-    }
-
-    // 🔒 SÉCURITÉ : Vérification de la clôture des séquences de l'année
-    $unClosedSequences = DB::table('sequences')
-        ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
-        ->where('trimestres.annee_scolaire_id', $actifYear->id)
-        ->where('sequences.is_closed', 0)
-        ->exists();
-
-    if ($unClosedSequences) {
-        return redirect()
-            ->back()
-            ->with('error', 'Impossible d\'imprimer le récapitulatif du conseil : toutes les séquences de l\'année doivent être closes.');
-    }
-
-    $classe = DB::table('classes')->where('id', $classeId)->first();
-    if (! $classe) {
-        abort(404, 'Classe introuvable.');
-    }
-
-    // 1. Récupérer tous les trimestres et toutes les séquences de l'année active
-    $trimestres = DB::table('trimestres')
-        ->where('annee_scolaire_id', $actifYear->id)
-        ->orderBy('id', 'asc')
-        ->get();
-
-    $allSequenceIds = DB::table('sequences')
-        ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
-        ->where('trimestres.annee_scolaire_id', $actifYear->id)
-        ->pluck('sequences.id');
-
-    // 2. Récupérer tous les élèves inscrits dans la classe
-    $enrollments = DB::table('inscriptions')
-        ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
-        ->where('inscriptions.classe_id', $classeId)
-        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-        ->select(
-            'inscriptions.id as inscription_id',
-            'inscriptions.est_redoublant',
-            'eleves.nom',
-            'eleves.prenom',
-            'eleves.matricule',
-            'eleves.date_naissance'
-        )
-        ->get();
-
-    $enrollmentIds = $enrollments->pluck('inscription_id');
-
-    // 3. Récupérer les moyennes trimestrielles de toute la classe en UNE SEULE requête
-    $moyennesTrimestrielles = DB::table('moyennes')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->whereIn('sequence_id', $allSequenceIds)
-        ->select(
-            'inscription_id',
-            'trimestre_id',
-            DB::raw('SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne')
-        )
-        ->groupBy('inscription_id', 'trimestre_id')
-        ->get()
-        ->groupBy('inscription_id');
-
-    // 4. Calculer la moyenne annuelle et le classement de toute la classe en UNE SEULE requête
-    $bilanAnnuelClasse = DB::table('moyennes')
-        ->whereIn('inscription_id', $enrollmentIds)
-        ->whereIn('sequence_id', $allSequenceIds)
-        ->select(
-            'inscription_id',
-            DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_annuelle')
-        )
-        ->groupBy('inscription_id')
-        ->orderByDesc('moyenne_annuelle')
-        ->get();
-
-    $rangsAnnuels = [];
-    $rangActuel = 1;
-    foreach ($bilanAnnuelClasse as $bilan) {
-        $rangsAnnuels[$bilan->inscription_id] = [
-            'moyenne' => $bilan->moyenne_annuelle,
-            'rang' => $rangActuel++,
-        ];
-    }
-
-    // 5. Assemblage des données pour la vue
-    $recapData = [];
-    foreach ($enrollments as $ins) {
-        $id = $ins->inscription_id;
-        $moyennesEleveTrimestres = $moyennesTrimestrielles->get($id, collect());
-
-        $notesTrims = [];
-        foreach ($trimestres as $t) {
-            $mTrim = $moyennesEleveTrimestres->firstWhere('trimestre_id', $t->id);
-            $notesTrims[$t->id] = $mTrim ? round($mTrim->moyenne, 2) : null;
+        if (! $actifYear) {
+            abort(500, 'Aucune année scolaire active configurée.');
         }
 
-        $recapData[] = [
-            'inscription' => $ins,
-            'moyT1' => $notesTrims[$trimestres[0]->id ?? 0] ?? null,
-            'moyT2' => $notesTrims[$trimestres[1]->id ?? 0] ?? null,
-            'moyT3' => $notesTrims[$trimestres[2]->id ?? 0] ?? null,
-            'moyAnnuelle' => $rangsAnnuels[$id]['moyenne'] ?? 0,
-            'rang' => $rangsAnnuels[$id]['rang'] ?? 'N/A',
-        ];
+        // 🔒 SÉCURITÉ : Vérification de la clôture des séquences de l'année
+        $unClosedSequences = DB::table('sequences')
+            ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
+            ->where('trimestres.annee_scolaire_id', $actifYear->id)
+            ->where('sequences.is_closed', 0)
+            ->exists();
+
+        if ($unClosedSequences) {
+            return redirect()
+                ->back()
+                ->with('error', 'Impossible d\'imprimer le récapitulatif du conseil : toutes les séquences de l\'année doivent être closes.');
+        }
+
+        $classe = DB::table('classes')->where('id', $classeId)->first();
+        if (! $classe) {
+            abort(404, 'Classe introuvable.');
+        }
+
+        // 1. Récupérer tous les trimestres et toutes les séquences de l'année active
+        $trimestres = DB::table('trimestres')
+            ->where('annee_scolaire_id', $actifYear->id)
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $allSequenceIds = DB::table('sequences')
+            ->join('trimestres', 'sequences.trimestre_id', '=', 'trimestres.id')
+            ->where('trimestres.annee_scolaire_id', $actifYear->id)
+            ->pluck('sequences.id');
+
+        // 2. Récupérer tous les élèves inscrits dans la classe
+        $enrollments = DB::table('inscriptions')
+            ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+            ->where('inscriptions.classe_id', $classeId)
+            ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+            ->select(
+                'inscriptions.id as inscription_id',
+                'inscriptions.est_redoublant',
+                'eleves.nom',
+                'eleves.prenom',
+                'eleves.matricule',
+                'eleves.date_naissance'
+            )
+            ->get();
+
+        $enrollmentIds = $enrollments->pluck('inscription_id');
+
+        // 3. Récupérer les moyennes trimestrielles de toute la classe en UNE SEULE requête
+        $moyennesTrimestrielles = DB::table('moyennes')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->whereIn('sequence_id', $allSequenceIds)
+            ->select(
+                'inscription_id',
+                'trimestre_id',
+                DB::raw('SUM(total_points) / NULLIF(SUM(coefficient), 0) as moyenne')
+            )
+            ->groupBy('inscription_id', 'trimestre_id')
+            ->get()
+            ->groupBy('inscription_id');
+
+        // 4. Calculer la moyenne annuelle et le classement de toute la classe en UNE SEULE requête
+        $bilanAnnuelClasse = DB::table('moyennes')
+            ->whereIn('inscription_id', $enrollmentIds)
+            ->whereIn('sequence_id', $allSequenceIds)
+            ->select(
+                'inscription_id',
+                DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_annuelle')
+            )
+            ->groupBy('inscription_id')
+            ->orderByDesc('moyenne_annuelle')
+            ->get();
+
+        $rangsAnnuels = [];
+        $rangActuel = 1;
+        foreach ($bilanAnnuelClasse as $bilan) {
+            $rangsAnnuels[$bilan->inscription_id] = [
+                'moyenne' => $bilan->moyenne_annuelle,
+                'rang' => $rangActuel++,
+            ];
+        }
+
+        // 5. Assemblage des données pour la vue
+        $recapData = [];
+        foreach ($enrollments as $ins) {
+            $id = $ins->inscription_id;
+            $moyennesEleveTrimestres = $moyennesTrimestrielles->get($id, collect());
+
+            $notesTrims = [];
+            foreach ($trimestres as $t) {
+                $mTrim = $moyennesEleveTrimestres->firstWhere('trimestre_id', $t->id);
+                $notesTrims[$t->id] = $mTrim ? round($mTrim->moyenne, 2) : null;
+            }
+
+            $recapData[] = [
+                'inscription' => $ins,
+                'moyT1' => $notesTrims[$trimestres[0]->id ?? 0] ?? null,
+                'moyT2' => $notesTrims[$trimestres[1]->id ?? 0] ?? null,
+                'moyT3' => $notesTrims[$trimestres[2]->id ?? 0] ?? null,
+                'moyAnnuelle' => $rangsAnnuels[$id]['moyenne'] ?? 0,
+                'rang' => $rangsAnnuels[$id]['rang'] ?? 'N/A',
+            ];
+        }
+
+        // Tri par ordre de mérite décroissant sur la moyenne annuelle
+        usort($recapData, function ($a, $b) {
+            return $b['moyAnnuelle'] <=> $a['moyAnnuelle'];
+        });
+
+        $pdf = Pdf::loadView('pages.admin.pdf.recapitulatif-conseil', compact('school', 'classe', 'recapData', 'actifYear'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download(str("Recapitulatif_Conseil_{$classe->nom}")->slug('_').'.pdf');
     }
-
-    // Tri par ordre de mérite décroissant sur la moyenne annuelle
-    usort($recapData, function ($a, $b) {
-        return $b['moyAnnuelle'] <=> $a['moyAnnuelle'];
-    });
-
-    $pdf = Pdf::loadView('pages.admin.pdf.recapitulatif-conseil', compact('school', 'classe', 'recapData', 'actifYear'))
-        ->setPaper('a4', 'landscape');
-
-    return $pdf->download(str("Recapitulatif_Conseil_{$classe->nom}")->slug('_') . '.pdf');
-}
-
-   
 }
