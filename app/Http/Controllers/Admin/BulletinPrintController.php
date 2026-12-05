@@ -439,97 +439,100 @@ class BulletinPrintController extends Controller
         ];
     }
 
-  
-public function imprimerTableauHonneur($classeId, $trimesterId)
-{
-    $school = DB::table('etablissements')->first();
-    $trimester = DB::table('trimestres')->where('id', $trimesterId)->first();
-    $classe = DB::table('classes')->where('id', $classeId)->first();
-    $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
+    public function imprimerTableauHonneur($classeId, $trimesterId)
+    {
+        $school = DB::table('etablissements')->first();
+        $trimester = DB::table('trimestres')->where('id', $trimesterId)->first();
+        $classe = DB::table('classes')->where('id', $classeId)->first();
+        $actifYear = DB::table('annee_scolaires')->where('est_active', 1)->first();
 
-    if (! $school || ! $trimester || ! $classe || ! $actifYear) {
-        return redirect()->back()->with('error', 'Informations nécessaires à la génération du tableau d’honneur introuvables.');
-    }
-
-    $sequenceIds = DB::table('sequences')
-        ->where('trimestre_id', $trimesterId)
-        ->orderBy('id', 'asc')
-        ->pluck('id');
-
-    if ($sequenceIds->isEmpty()) {
-        return redirect()->back()->with('error', 'Aucune séquence trouvée pour ce trimestre.');
-    }
-
-    $effectifClasse = DB::table('inscriptions')
-        ->where('classe_id', $classeId)
-        ->where('annee_scolaire_id', $actifYear->id)
-        ->count();
-
-    if ($effectifClasse === 0) {
-        return redirect()->back()->with('warning', 'Aucun élève inscrit dans cette classe pour l’année scolaire active.');
-    }
-
-    // Moyenne trimestrielle de chaque élève calculée depuis `moyennes`
-    $moyennesTrimestre = DB::table('moyennes')
-        ->join('inscriptions', 'moyennes.inscription_id', '=', 'inscriptions.id')
-        ->where('inscriptions.classe_id', $classeId)
-        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-        ->whereIn('moyennes.sequence_id', $sequenceIds)
-        ->select(
-            'moyennes.inscription_id',
-            DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_trimestre')
-        )
-        ->groupBy('moyennes.inscription_id')
-        ->pluck('moyenne_trimestre', 'inscription_id');
-
-    // Récupération des élèves éligibles (ex: moyenne >= 12)
-    $seuilHonneur = 12.00;
-
-    $results = DB::table('inscriptions')
-        ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
-        ->where('inscriptions.classe_id', $classeId)
-        ->where('inscriptions.annee_scolaire_id', $actifYear->id)
-        ->select(
-            'inscriptions.id as inscription_id',
-            'eleves.nom',
-            'eleves.prenom',
-            'eleves.sexe',
-            'eleves.date_naissance',
-            'eleves.lieu_naissance'
-        )
-        ->get()
-        ->map(function ($student) use ($moyennesTrimestre, $effectifClasse) {
-            $student->moyenne = (float) ($moyennesTrimestre[$student->inscription_id] ?? 0);
-            $student->effectif = $effectifClasse;
-            return $student;
-        })
-        ->filter(fn ($student) => $student->moyenne >= $seuilHonneur)
-        ->sortByDesc('moyenne')
-        ->values();
-
-    if ($results->isEmpty()) {
-        return redirect()->back()->with('warning', "Aucun élève n’a obtenu une moyenne supérieure ou égale à {$seuilHonneur} pour ce trimestre.");
-    }
-
-    // Attribution du rang (avec gestion des ex-aequo)
-    $rangActuel = 0;
-    $precedenteMoyenne = null;
-
-    foreach ($results as $index => $row) {
-        if ($precedenteMoyenne === null || $row->moyenne < $precedenteMoyenne) {
-            $rangActuel = $index + 1;
-            $precedenteMoyenne = $row->moyenne;
+        if (! $school || ! $trimester || ! $classe || ! $actifYear) {
+            return redirect()->back()->with('error', 'Informations nécessaires à la génération du tableau d’honneur introuvables.');
         }
-        $row->rang = $rangActuel;
+
+        $sequenceIds = DB::table('sequences')
+            ->where('trimestre_id', $trimesterId)
+            ->orderBy('id', 'asc')
+            ->pluck('id');
+
+        if ($sequenceIds->isEmpty()) {
+            return redirect()->back()->with('error', 'Aucune séquence trouvée pour ce trimestre.');
+        }
+
+        $effectifClasse = DB::table('inscriptions')
+            ->where('classe_id', $classeId)
+            ->where('annee_scolaire_id', $actifYear->id)
+            ->count();
+
+        if ($effectifClasse === 0) {
+            return redirect()->back()->with('warning', 'Aucun élève inscrit dans cette classe pour l’année scolaire active.');
+        }
+
+        // Moyenne trimestrielle de chaque élève calculée depuis `moyennes`
+        $moyennesTrimestre = DB::table('moyennes')
+            ->join('inscriptions', 'moyennes.inscription_id', '=', 'inscriptions.id')
+            ->where('inscriptions.classe_id', $classeId)
+            ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+            ->whereIn('moyennes.sequence_id', $sequenceIds)
+            ->select(
+                'moyennes.inscription_id',
+                DB::raw('ROUND(SUM(total_points) / NULLIF(SUM(coefficient), 0), 2) as moyenne_trimestre')
+            )
+            ->groupBy('moyennes.inscription_id')
+            ->pluck('moyenne_trimestre', 'inscription_id');
+
+        // Récupération des élèves éligibles (ex: moyenne >= 12)
+        $seuilHonneur = 12.00;
+
+        $results = DB::table('inscriptions')
+            ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+            ->where('inscriptions.classe_id', $classeId)
+            ->where('inscriptions.annee_scolaire_id', $actifYear->id)
+            ->select(
+                'inscriptions.id as inscription_id',
+                'eleves.nom',
+                'eleves.prenom',
+                'eleves.sexe',
+                'eleves.date_naissance',
+                'eleves.lieu_naissance'
+            )
+            ->get()
+            ->map(function ($student) use ($moyennesTrimestre, $effectifClasse) {
+                $student->moyenne = (float) ($moyennesTrimestre[$student->inscription_id] ?? 0);
+                $student->effectif = $effectifClasse;
+
+                return $student;
+            })
+            ->filter(fn ($student) => $student->moyenne >= $seuilHonneur)
+            ->sortByDesc('moyenne')
+            ->values();
+
+        if ($results->isEmpty()) {
+            return redirect()->back()->with('warning', "Aucun élève n’a obtenu une moyenne supérieure ou égale à {$seuilHonneur} pour ce trimestre.");
+        }
+
+        // Attribution du rang (avec gestion des ex-aequo)
+        $rangActuel = 0;
+        $precedenteMoyenne = null;
+
+        foreach ($results as $index => $row) {
+            if ($precedenteMoyenne === null || $row->moyenne < $precedenteMoyenne) {
+                $rangActuel = $index + 1;
+                $precedenteMoyenne = $row->moyenne;
+            }
+            $row->rang = $rangActuel;
+        }
+        // Détection de la section linguistique
+        $isAnglophone = isset($classe->section)
+            && strtolower(trim($classe->section)) === 'anglophone';
+
+        $pdf = Pdf::loadView(
+            'pages.admin.pdf.tableau-honneur',
+            compact('classe', 'trimester', 'school', 'results', 'actifYear', 'effectifClasse', 'isAnglophone')
+        )->setPaper('a4', 'landscape');
+
+        return $pdf->download(str("Tableau_Honneur_{$classe->nom}")->slug('_').'.pdf');
     }
-
-    $pdf = Pdf::loadView(
-        'pages.admin.pdf.tableau-honneur',
-        compact('classe', 'trimester', 'school', 'results', 'actifYear', 'effectifClasse')
-    )->setPaper('a4', 'landscape');
-
-    return $pdf->download(str("Tableau_Honneur_{$classe->nom}")->slug('_') . '.pdf');
-}
 
     // public function imprimerTableauHonneur($classeId, $trimesterId)
     // {

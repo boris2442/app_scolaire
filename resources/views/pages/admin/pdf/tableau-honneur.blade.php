@@ -71,7 +71,7 @@
         .header-table {
             width: 100%;
             border-collapse: collapse;
-              line-height: 1.9;
+            line-height: 1.9;
             table-layout: fixed;
             font-family: "DejaVu Sans", Arial, sans-serif;
         }
@@ -200,7 +200,7 @@
         .statement {
             font-family: "DejaVu Serif", Georgia, serif;
             font-size: 11.2pt;
-              line-height: 1.9;
+            line-height: 1.9;
             /* line-height: 1.65; */
             color: #1e293b;
             font-style: italic;
@@ -291,7 +291,8 @@
         $regionEn = $school->english_region ?? '';
         $departementEn = $school->english_department ?? '';
 
-        $nomTrimestre = $trimester->nom ?? 'Premier Trimestre';
+        $nomTrimestre = $trimester->nom ?? '';
+        // dd($nomTrimestre);
         $anneeScolaire = $actifYear->libelle ?? ($actifYear->nom ?? '2025-2026');
         $villeEtablissement = $school->sub_division ?? 'Bangou';
         $dateSignature = $date_signature ?? now()->format('d/m/Y');
@@ -401,34 +402,68 @@
                         </tr>
                     </table>
 
-                    <div class="title-zone">
-                        <h1 class="main-title">TABLEAU D'HONNEUR</h1>
-                        <div class="title-ornament"></div>
-                        <div class="period-text">{{ $nomTrimestre }} &bull; Année scolaire {{ $anneeScolaire }}</div>
-                    </div>
+                  <div class="title-zone">
+    <h1 class="main-title">
+        {{ $isAnglophone ? 'HONOUR ROLL' : "TABLEAU D'HONNEUR" }}
+    </h1>
+
+    <div class="title-ornament"></div>
+
+    <div class="period-text">
+        {{ $isAnglophone
+            ? match (strtolower($trimester->nom ?? '')) {
+                'premier trimestre' => 'First Term',
+                'deuxième trimestre', 'deuxieme trimestre' => 'Second Term',
+                'troisième trimestre', 'troisieme trimestre' => 'Third Term',
+                default => $nomTrimestre,
+            }
+            : $nomTrimestre }}
+        &bull;
+        {{ $isAnglophone ? 'Academic Year' : 'Année scolaire' }}
+        {{ $anneeScolaire }}
+    </div>
+</div>
 
 
                     <div class="body-zone">
                         <div class="certify-line">
-                            Le Chef d'établissement soussigné certifie que l'élève :
+                            {{ $isAnglophone
+                                ? 'The undersigned Head of School hereby certifies that the student:'
+                                : "Le Chef d'établissement soussigné certifie que l'élève :" }}
                         </div>
 
                         <div class="student-name">{{ $nomComplet }}</div>
 
                         <div class="statement">
-                            Né(e) le <span class="val-bold">{{ $dateNaissance }}</span>
-                            à <span class="val-bold">{{ $lieuNaissance }}</span>,
-                            élève en classe de <span class="val-bold">{{ $nomClasse }}</span>,
-                            est distingué(e) et inscrit(e) au
-                            <span class="val-bold">Tableau d'Honneur</span>
-                            en reconnaissance de ses résultats scolaires et de la qualité
-                            de son travail au cours du
-                            <span class="val-bold">{{ $nomTrimestre }}</span>.
-                            Il/Elle a obtenu une moyenne de
-                            <span class="val-bold">{{ $moyenneFormatee }}</span>,
-                            se classant <span class="val-bold">{{ $rangComplet }}</span>,
-                            avec la mention
-                            <span class="val-mention">{{ $mentionLibelle }}</span>.
+                            @if ($isAnglophone)
+                                Born on <span class="val-bold">{{ $dateNaissance }}</span>
+                                in <span class="val-bold">{{ $lieuNaissance }}</span>,
+                                enrolled in Form <span class="val-bold">{{ $nomClasse }}</span>,
+                                is hereby recognized and placed on the
+                                <span class="val-bold">Honour Roll</span>,
+                                in recognition of academic achievements and the quality
+                                of work throughout the
+                                <span class="val-bold">{{ $nomTrimestre }}</span>.
+                                The student obtained an average of
+                                <span class="val-bold">{{ $moyenneFormatee }}</span>,
+                                ranking <span class="val-bold">{{ $rangComplet }}</span>,
+                                with the distinction
+                                <span class="val-mention">{{ $mentionLibelle }}</span>.
+                            @else
+                                Né(e) le <span class="val-bold">{{ $dateNaissance }}</span>
+                                à <span class="val-bold">{{ $lieuNaissance }}</span>,
+                                élève en classe de <span class="val-bold">{{ $nomClasse }}</span>,
+                                est distingué(e) et inscrit(e) au
+                                <span class="val-bold">Tableau d'Honneur</span>
+                                en reconnaissance de ses résultats scolaires et de la qualité
+                                de son travail au cours du
+                                <span class="val-bold">{{ $nomTrimestre }}</span>.
+                                Il/Elle a obtenu une moyenne de
+                                <span class="val-bold">{{ $moyenneFormatee }}</span>,
+                                se classant <span class="val-bold">{{ $rangComplet }}</span>,
+                                avec la mention
+                                <span class="val-mention">{{ $mentionLibelle }}</span>.
+                            @endif
                         </div>
                     </div>
 
@@ -436,10 +471,16 @@
                     <table class="sign-zone">
                         <tr>
                             <td class="sign-date">
-                                Fait à {{ $villeEtablissement }}, le {{ $dateSignature }}
+                                {{ $isAnglophone ? 'Done at' : 'Fait à' }}
+                                {{ $villeEtablissement }},
+                                {{ $isAnglophone ? 'on' : 'le' }}
+                                {{ $dateSignature }}
                             </td>
+
                             <td class="sign-authority">
-                                <div class="authority-label">Le Chef d'établissement</div>
+                                <div class="authority-label">
+                                    {{ $isAnglophone ? 'The Head of School' : "Le Chef d'établissement" }}
+                                </div>
                                 <div class="authority-space"></div>
                             </td>
                         </tr>
