@@ -207,7 +207,7 @@
                             <a href="#contact"
                                 class="inline-flex items-center justify-center gap-2 px-7 py-3.5 bg-primary text-primary-foreground rounded-lg font-semibold shadow-lg shadow-primary/20 hover:opacity-90 transition">
 
-                                Demander une démonstration
+                                 Démonstration
 
                                 <x-lucide-arrow-right class="w-4 h-4" />
 
@@ -216,7 +216,7 @@
                             <a href="#fonctionnalites"
                                 class="inline-flex items-center justify-center gap-2 px-7 py-3.5 border border-border bg-card rounded-lg font-semibold hover:bg-secondary transition">
 
-                                Découvrir les fonctionnalités
+                                Fonctionnalités
 
                                 <x-lucide-arrow-down class="w-4 h-4" />
 
@@ -970,7 +970,7 @@
 
                         <a href="#contact"
                             class="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-lg font-semibold hover:opacity-90 transition">
-                            Échanger avec notre équipe
+                            Échanger avec nous
                             <x-lucide-arrow-right class="w-4 h-4" />
                         </a>
 
@@ -1272,7 +1272,7 @@
                             class="flex items-center justify-center gap-3 w-full px-6 py-4 bg-primary text-primary-foreground rounded-lg font-semibold hover:opacity-90 transition">
 
                             <x-lucide-message-circle class="w-5 h-5" />
-                            Contacter AcademiaPro sur WhatsApp
+                            WhatsApp
 
                             <x-lucide-arrow-up-right class="w-4 h-4" />
 

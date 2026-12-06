@@ -59,7 +59,8 @@
         .watermark img {
             width: 80mm;
             height: 80mm;
-            opacity: 0.055;
+            opacity: 0.5;
+               /* opacity: 0.055; */
         }
 
         .content {
