@@ -186,7 +186,7 @@
             {{-- Barre d'actions fixe en bas de l'écran --}}
             {{-- Barre d'actions fixe en bas de l'écran --}}
             {{-- Barre d'actions fixe en bas de l'écran --}}
-            <div class="sticky bottom-4 z-30 mt-8 flex justify-center">
+            <div class="sticky bottom-8 z-30 mt-8 flex justify-center">
 
                 <div
                     class="flex items-center gap-2 p-2
