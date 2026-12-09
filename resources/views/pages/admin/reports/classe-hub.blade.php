@@ -32,6 +32,28 @@
                     class="inline-flex items-center justify-center px-3 py-2 bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold rounded transition shadow-sm gap-2">
                     <span> Contrôler les notes</span>
                 </a>
+
+                 <!-- Bouton pour imprimer les Statistiques de la classe -->
+                <a href="{{ route('admin.bulletins.download-stats', [$classe->id, $trimesterId]) }}" target="_blank"
+                    data-turbo="false"
+                    class="inline-flex items-center justify-center px-3 py-2 bg-secondary text-secondary-foreground hover:bg-secondary/80 text-sm font-semibold rounded transition shadow-sm gap-2 border border-border">
+                    <x-lucide-bar-chart-3 class="w-4 h-4" />
+                    <span>Imprimer les Statistiques</span>
+                </a>
+<a href="{{ route('admin.reports.recapitulatif-conseil', $classe->id) }}"
+                    class="inline-flex items-center justify-center px-3 py-2 bg-success text-white hover:bg-success/90 text-sm font-semibold rounded transition shadow-sm gap-2"
+                    target="_blank">
+                    📄 Imprimer le Récapitulatif Conseil de Classe
+                </a>
+  
+                <!-- NOUVEAU : Bouton pour le Tableau d'Honneur -->
+                <a href="{{ route('admin.bulletins.tableau-honneur', [$classe->id, $trimesterId]) }}" target="_blank"
+                    data-turbo="false"
+                    class="inline-flex items-center justify-center px-3 py-2 bg-warning hover:bg-warning/90 text-sm font-semibold rounded transition shadow-sm gap-2">
+                    <x-lucide-award class="w-4 h-4" />
+                    <span>Tableau d'Honneur</span>
+                </a>
+
                 <!-- Bouton existant pour imprimer tous les bulletins -->
                 <a href="{{ route('admin.bulletins.imprimer-classe', [$classe->id, $trimesterId]) }}" target="_blank"
                     data-turbo="false"
@@ -39,35 +61,18 @@
                     <span>Imprimer les Bulletins</span>
                 </a>
 
-                <!-- Bouton pour imprimer les Statistiques de la classe -->
-                <a href="{{ route('admin.bulletins.download-stats', [$classe->id, $trimesterId]) }}" target="_blank"
-                    data-turbo="false"
-                    class="inline-flex items-center justify-center px-3 py-2 bg-secondary text-secondary-foreground hover:bg-secondary/80 text-sm font-semibold rounded transition shadow-sm gap-2 border border-border">
-                    <x-lucide-bar-chart-3 class="w-4 h-4" />
-                    <span>Imprimer les Statistiques</span>
-                </a>
-                <!-- NOUVEAU : Bouton pour le Tableau d'Honneur -->
-                <a href="{{ route('admin.bulletins.tableau-honneur', [$classe->id, $trimesterId]) }}" target="_blank"
-                    data-turbo="false"
-                    class="inline-flex items-center justify-center px-3 py-2 bg-amber-500 text-white hover:bg-amber-600 text-sm font-semibold rounded transition shadow-sm gap-2">
-                    <x-lucide-award class="w-4 h-4" />
-                    <span>Tableau d'Honneur</span>
-                </a>
+             
 
                 <!-- Bouton pour imprimer les Bulletins Annuels de la classe -->
                 <a href="{{ route('admin.bulletins.imprimer-classe-annuel', ['classe_id' => $classe->id]) }}"
                     target="_blank" data-turbo="false"
-                    class="inline-flex items-center justify-center px-3 py-2 bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold rounded transition shadow-sm gap-2">
+                    class="inline-flex items-center justify-center px-3 py-2 bg-success text-white hover:bg-success/90 text-sm font-semibold rounded transition shadow-sm gap-2">
                     <x-lucide-file-badge class="w-4 h-4" />
                     <span>Bulletin Annuel (Classe)</span>
                 </a>
 
 
-                <a href="{{ route('admin.reports.recapitulatif-conseil', $classe->id) }}"
-                    class="inline-flex items-center justify-center px-3 py-2 bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold rounded transition shadow-sm gap-2"
-                    target="_blank">
-                    📄 Imprimer le Récapitulatif Conseil de Classe
-                </a>
+                
             </div>
         </div>
 

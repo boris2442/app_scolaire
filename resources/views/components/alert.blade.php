@@ -32,7 +32,7 @@
                     <ul class="text-sm font-medium text-foreground list-none">
                         @if (session('error'))
                             <li>{{ session('error') }}</li>
-                        @else
+                        {{-- @else --}}
                             <li>Veuillez corriger les erreurs.</li>
                         @endif
                     </ul>

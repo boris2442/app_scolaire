@@ -429,7 +429,7 @@
                     <div class="body-zone">
                         <div class="certify-line">
                             {{ $isAnglophone
-                                ? 'The undersigned Head of School hereby certifies that the student:'
+                                ? 'The undersigned Principal hereby certifies that the student:'
                                 : "Le Chef d'établissement soussigné certifie que l'élève :" }}
                         </div>
 
@@ -480,7 +480,7 @@
 
                             <td class="sign-authority">
                                 <div class="authority-label">
-                                    {{ $isAnglophone ? 'The Head of School' : "Le Chef d'établissement" }}
+                                    {{ $isAnglophone ? 'The Principal' : "Le Chef d'établissement" }}
                                 </div>
                                 <div class="authority-space"></div>
                             </td>
