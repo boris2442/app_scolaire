@@ -40,12 +40,18 @@
                             <input type="text" name="nom" value="{{ old('nom', $student->nom) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all"
                                 required>
+                                @error('nom')
+                                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                         </div>
 
                         <div>
                             <label class="text-[10px] font-bold text-muted-foreground ml-1">Prénoms</label>
                             <input type="text" name="prenom" value="{{ old('prenom', $student->prenom) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                                @error('prenom')
+                                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                         </div>
 
                         <div>
@@ -54,6 +60,9 @@
                                 value="{{ old('date_naissance', $student->date_naissance) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all"
                                 required>
+                                @error('date_naissance')
+                                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                         </div>
 
                         <div>
@@ -77,6 +86,9 @@
                         <input type="text" name="lieu_naissance"
                             value="{{ old('lieu_naissance', $student->lieu_naissance) }}"
                             class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                            @error('lieu_naissance')
+                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                            @enderror
                     </div>
                 </div>
 
@@ -90,11 +102,17 @@
                             <input type="tel" name="telephone_parent"
                                 value="{{ old('telephone_parent', $student->telephone_parent) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                            @error('telephone_parent')
+                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div>
                             <label class="text-[10px] font-bold text-muted-foreground ml-1">Adresse / Quartier</label>
                             <input type="text" name="adresse" value="{{ old('adresse', $student->adresse) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                            @error('adresse')
+                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
@@ -103,12 +121,18 @@
                             <input type="text" name="name_father"
                                 value="{{ old('name_father', $student->name_father) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                            @error('name_father')
+                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div>
                             <label class="text-[10px] font-bold text-muted-foreground ml-1">Nom de la Mère</label>
                             <input type="text" name="name_mother"
                                 value="{{ old('name_mother', $student->name_mother) }}"
                                 class="w-full bg-secondary border-border rounded py-3 px-4 mt-1 text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all">
+                            @error('name_mother')
+                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                     </div>
                 </div>

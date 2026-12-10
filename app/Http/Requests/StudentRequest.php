@@ -32,10 +32,27 @@ class StudentRequest extends FormRequest
             'telephone_parent' => 'nullable|string',
             'adresse' => 'nullable|string',
             'est_redoublant' => 'nullable|boolean',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:1024', // Limite de 1MB
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120', // Limite de 5MB
 
             'name_father' => 'nullable|string|max:60',
             'name_mother' => 'nullable|string|max:60',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'nom.required' => 'Le nom est requis.',
+            'prenom.string' => 'Le prénom doit être une chaîne de caractères.',
+            'date_naissance.required' => 'La date de naissance est requise.',
+            'date_naissance.date' => 'La date de naissance doit être une date valide.',
+            'sexe.required' => 'Le sexe est requis.',
+            'sexe.in' => 'Le sexe doit être soit "M" pour masculin, soit "F" pour féminin.',
+            'classe_id.required' => 'La classe est requise.',
+            'classe_id.exists' => 'La classe sélectionnée n\'existe pas.',
+            'photo.image' => 'Le fichier doit être une image.',
+            'photo.mimes' => 'L\'image doit être au format jpeg, png, jpg ou gif.',
+            'photo.max' => 'L\'image ne doit pas dépasser 5MB.',
         ];
     }
 }
