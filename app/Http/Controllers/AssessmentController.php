@@ -12,6 +12,7 @@ use App\Models\Sequence;
 use App\Services\ScolariteService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -429,22 +430,63 @@ class AssessmentController extends Controller
         ];
     }
 
+    // public function telechargerStats($id)
+    // {
+    //     $school = School::first();
+    //     // On charge les relations nécessaires (plus de .niveau sur la classe)
+    //     // $evaluation = Assessment::with(['classe', 'matiere', 'enseignant.user', 'anneeScolaire'])->findOrFail($id);
+
+    //     $evaluation = Assessment::with([
+    //         'classe',
+    //         'matiere',
+    //         'enseignant.user',
+    //         'anneeScolaire',
+    //         'sequence.trimestre',
+    //     ])->findOrFail($id);
+
+    //     // App::setLocale(
+    //     //     $evaluation->classe->section === 'Anglophone' ? 'en' : 'fr'
+    //     // );
+
+    //     $stats = $this->calculateStats($evaluation);
+
+    //     $data = [
+    //         'evaluation' => $evaluation,
+    //         'stats' => $stats,
+    //         'date_impression' => now()->format('d/m/Y à H:i'),
+    //         'school' => $school,
+    //     ];
+
+    //     $pdf = Pdf::loadView('pages.assessments.stats_assessment', $data)
+    //         ->setPaper('a4', 'portrait');
+
+    //     return $pdf->download(str('Statistiques '.$evaluation->matiere->nom)->slug('_').'.pdf');
+    // }
+
+
+
+
     public function telechargerStats($id)
-    {
-        $school = School::first();
-        // On charge les relations nécessaires (plus de .niveau sur la classe)
-        // $evaluation = Assessment::with(['classe', 'matiere', 'enseignant.user', 'anneeScolaire'])->findOrFail($id);
+{
+    $school = School::first();
 
-        $evaluation = Assessment::with([
-            'classe',
-            'matiere',
-            'enseignant.user',
-            'anneeScolaire',
-            'sequence.trimestre',
-        ])->findOrFail($id);
+    $evaluation = Assessment::with([
+        'classe',
+        'matiere',
+        'enseignant.user',
+        'anneeScolaire',
+        'sequence.trimestre',
+    ])->findOrFail($id);
 
-        $stats = $this->calculateStats($evaluation);
+    $stats = $this->calculateStats($evaluation);
 
+    $section = strtolower(trim($evaluation->classe->section ?? ''));
+    $locale = $section === 'anglophone' ? 'en' : 'fr';
+    $previousLocale = app()->getLocale();
+
+    app()->setLocale($locale);
+
+    try {
         $data = [
             'evaluation' => $evaluation,
             'stats' => $stats,
@@ -456,5 +498,8 @@ class AssessmentController extends Controller
             ->setPaper('a4', 'portrait');
 
         return $pdf->download(str('Statistiques '.$evaluation->matiere->nom)->slug('_').'.pdf');
+    } finally {
+        app()->setLocale($previousLocale);
     }
+}
 }

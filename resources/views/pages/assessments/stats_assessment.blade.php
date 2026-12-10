@@ -151,28 +151,22 @@
     {{-- IDENTITÉ DE L'ÉTABLISSEMENT --}}
     <table class="school-header">
         <tr>
-           
-
             <td class="school-identity">
                 <h2 class="school-name">
-                    {{ $school->nom ?? 'Établissement scolaire' }}
+                    {{ $school->nom ?? __('stats_assessment.default_school') }}
                 </h2>
 
                 @if ($school && $school->slogan)
-                    <p class="school-slogan">
-                        {{ $school->slogan }}
-                    </p>
+                    <p class="school-slogan">{{ $school->slogan }}</p>
                 @endif
 
                 @if ($school && $school->adresse)
-                    <p class="school-detail">
-                        {{ $school->adresse }}
-                    </p>
+                    <p class="school-detail">{{ $school->adresse }}</p>
                 @endif
 
                 <p class="school-detail">
                     @if ($school && $school->telephone)
-                        Tél. : {{ $school->telephone }}
+                        {{ __('stats_assessment.tel') }} : {{ $school->telephone }}
                     @endif
 
                     @if ($school && $school->email)
@@ -193,61 +187,57 @@
 
     {{-- TITRE DU DOCUMENT --}}
     <h2 class="document-title">
-        Statistiques de matière
+        {{ __('stats_assessment.title') }}
     </h2>
 
     {{-- RÉFÉRENCES ACADÉMIQUES --}}
     <p class="academic-info">
-        <strong>Année scolaire :</strong>
-        {{ $evaluation->anneeScolaire->libelle ?? 'En cours' }}
+        <strong>{{ __('stats_assessment.school_year') }} :</strong>
+        {{ $evaluation->anneeScolaire->libelle ?? __('stats_assessment.in_progress') }}
     </p>
 
     <p class="academic-info">
-        <strong>Trimestre :</strong>
+        <strong>{{ __('stats_assessment.term') }} :</strong>
         {{ $evaluation->sequence->trimestre->nom ?? 'N/A' }}
 
         &nbsp;&nbsp;|&nbsp;&nbsp;
 
-        <strong>Séquence :</strong>
+        <strong>{{ __('stats_assessment.sequence') }} :</strong>
         {{ $evaluation->sequence->nom ?? 'N/A' }}
     </p>
 
     {{-- INFORMATIONS PÉDAGOGIQUES --}}
     <table class="info-table">
         <tr>
-            
-
             <td>
-                <strong>Classe :</strong>
+                <strong>{{ __('stats_assessment.class') }} :</strong>
                 {{ $evaluation->classe->nom ?? 'N/A' }}
             </td>
             <td>
-                <strong>Section :</strong>
+                <strong>{{ __('stats_assessment.section') }} :</strong>
                 {{ $evaluation->classe->section ?? ' ' }}
             </td>
         </tr>
 
         <tr>
             <td>
-                <strong>Matière :</strong>
+                <strong>{{ __('stats_assessment.subject') }} :</strong>
                 {{ $evaluation->matiere->nom ?? 'N/A' }}
             </td>
-
             <td>
-                <strong>Enseignant :</strong>
+                <strong>{{ __('stats_assessment.teacher') }} :</strong>
                 {{ $evaluation->enseignant->user->name ?? 'N/A' }}
             </td>
         </tr>
 
         <tr>
             <td>
-                <strong>Date d'impression :</strong>
+                <strong>{{ __('stats_assessment.print_date') }} :</strong>
                 {{ $date_impression }}
             </td>
-
             <td>
-                <strong>Type de document :</strong>
-                Rapport de statistiques pédagogiques
+                <strong>{{ __('stats_assessment.doc_type') }} :</strong>
+                {{ __('stats_assessment.doc_type_value') }}
             </td>
         </tr>
     </table>
@@ -256,36 +246,22 @@
     <table class="stats-table">
         <thead>
             <tr>
-                <th colspan="3" class="group-header">
-                    PROGRESSION DU PROGRAMME
-                </th>
-
-                <th colspan="3" class="group-header">
-                    PERFORMANCES (Moy. ≥ 10 / Total)
-                </th>
-
-                <th colspan="3" class="group-header">
-                    TAUX DE RÉUSSITE
-                </th>
+                <th colspan="3" class="group-header">{{ __('stats_assessment.syllabus_progress') }}</th>
+                <th colspan="3" class="group-header">{{ __('stats_assessment.performances') }}</th>
+                <th colspan="3" class="group-header">{{ __('stats_assessment.pass_rate') }}</th>
             </tr>
 
             <tr>
-                <th class="sub-header">
-                    NLP<br><i>(Prévues)</i>
-                </th>
+                <th class="sub-header">NLP<br><i>({{ __('stats_assessment.planned') }})</i></th>
+                <th class="sub-header">NLF<br><i>({{ __('stats_assessment.assessed') }})</i></th>
+                <th class="sub-header">{{ __('stats_assessment.rate') }}</th>
 
-                <th class="sub-header">
-                    NLF<br><i>(Évaluées)</i>
-                </th>
-
-                <th class="sub-header">Taux</th>
-
-                <th>Garçons</th>
-                <th>Filles</th>
+                <th>{{ __('stats_assessment.boys') }}</th>
+                <th>{{ __('stats_assessment.girls') }}</th>
                 <th>Total</th>
 
-                <th>G (%)</th>
-                <th>F (%)</th>
+                <th>{{ __('stats_assessment.boys_pct') }}</th>
+                <th>{{ __('stats_assessment.girls_pct') }}</th>
                 <th>Total (%)</th>
             </tr>
         </thead>
@@ -293,30 +269,13 @@
         <tbody>
             <tr>
                 <td>{{ $stats['lecons_totales'] }}</td>
-
                 <td>{{ $stats['lecons_faites'] }}</td>
-
                 <td>{{ $stats['taux_progression'] }}%</td>
-
-                <td>
-                    <strong>{{ $stats['garcons_reussite'] }}</strong>
-                    / {{ $stats['garcons_count'] }}
-                </td>
-
-                <td>
-                    <strong>{{ $stats['filles_reussite'] }}</strong>
-                    / {{ $stats['filles_count'] }}
-                </td>
-
-                <td>
-                    <strong>{{ $stats['reussite_globale'] }}</strong>
-                    / {{ $stats['total'] }}
-                </td>
-
+                <td><strong>{{ $stats['garcons_reussite'] }}</strong> / {{ $stats['garcons_count'] }}</td>
+                <td><strong>{{ $stats['filles_reussite'] }}</strong> / {{ $stats['filles_count'] }}</td>
+                <td><strong>{{ $stats['reussite_globale'] }}</strong> / {{ $stats['total'] }}</td>
                 <td>{{ $stats['garcons_taux'] }}%</td>
-
                 <td>{{ $stats['filles_taux'] }}%</td>
-
                 <td><strong>{{ $stats['taux_reussite'] }}%</strong></td>
             </tr>
         </tbody>
@@ -324,10 +283,8 @@
 
     {{-- MOYENNE GÉNÉRALE --}}
     <div class="average-box">
-        Moyenne générale de la classe :
-        <span class="average-value">
-            {{ $stats['moyenne'] }} / 20
-        </span>
+        {{ __('stats_assessment.class_average') }} :
+        <span class="average-value">{{ $stats['moyenne'] }} / 20</span>
     </div>
 
 </body>
