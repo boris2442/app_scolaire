@@ -14,7 +14,7 @@ use App\Services\StudentAnalyticsService;
 use Barryvdh\DomPDF\PDF;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -119,9 +119,7 @@ class StudentController extends Controller
     {
         $data = $request->validated();
 
-        // if ($request->hasFile('photo')) {
-        //     $data['photo'] = $request->file('photo')->store('photos_eleves', 'public');
-        // }
+     
 
         if ($request->hasFile('photo')) {
 
@@ -216,79 +214,154 @@ class StudentController extends Controller
         ));
     }
 
+    // public function update(StudentRequest $request, $id)
+    // {
+    //     $student = Student::findOrFail($id);
+    //     $data = $request->validated();
+
+    //     return DB::transaction(function () use ($data, $request, $student) {
+
+    //         // 1. Gestion de la Photo (Remplacement)
+    //         if ($request->hasFile('photo')) {
+
+    //             // Supprimer l'ancienne photo si elle existe
+    //             if ($student->photo && file_exists(public_path($student->photo))) {
+    //                 unlink(public_path($student->photo));
+    //             }
+
+    //             // Créer le dossier public/photos_eleves s'il n'existe pas
+    //             $directory = public_path('photos_eleves');
+
+    //             if (! file_exists($directory)) {
+    //                 mkdir($directory, 0755, true);
+    //             }
+
+    //             // Générer un nom unique
+    //             $filename = Str::uuid().'.'.
+    //                 $request->file('photo')->getClientOriginalExtension();
+
+    //             // Déplacer la nouvelle photo directement dans public/
+    //             $request->file('photo')->move($directory, $filename);
+
+    //             // Chemin enregistré en base
+    //             $data['photo'] = 'photos_eleves/'.$filename;
+    //         }
+
+    //         // 2. Mise à jour de l'élève
+    //         $student->update([
+    //             'nom' => strtoupper($data['nom']),
+    //             'prenom' => $data['prenom'],
+    //             'date_naissance' => $data['date_naissance'],
+    //             'sexe' => $data['sexe'],
+    //             'lieu_naissance' => $data['lieu_naissance'] ?? $student->lieu_naissance,
+    //             'telephone_parent' => $data['telephone_parent'] ?? $student->telephone_parent,
+    //             'adresse' => $data['adresse'] ?? $student->adresse,
+    //             'photo' => $data['photo'] ?? $student->photo,
+    //             'name_father' => $data['name_father'] ?? $student->name_father,
+    //             'name_mother' => $data['name_mother'] ?? $student->name_mother,
+    //         ]);
+
+    //         // 3. Mise à jour de la Classe (Inscription)
+    //         // On cherche l'inscription de l'année active pour cet élève
+    //         $actifYear = Year::where('est_active', true)->first();
+
+    //         if ($actifYear) {
+    //             $enrollment = Inscription::where('eleve_id', $student->id)
+    //                 ->where('annee_scolaire_id', $actifYear->id)
+    //                 ->first();
+
+    //             if ($enrollment) {
+    //                 $enrollment->update(['classe_id' => $request->classe_id]);
+    //             }
+    //         }
+
+    //         return redirect()->route('admin.students.show', $student->id)
+    //             ->with('success', "Le dossier de {$student->nom} a été mis à jour.");
+    //     });
+    // }
+
     public function update(StudentRequest $request, $id)
     {
         $student = Student::findOrFail($id);
         $data = $request->validated();
 
-        return DB::transaction(function () use ($data, $request, $student) {
+        $oldPhotoPath = $student->photo;
+        $newPhotoPath = null;
 
-            // 1. Gestion de la Photo (Remplacement)
-            // if ($request->hasFile('photo')) {
-            //     // Supprimer l'ancienne si elle existe
-            //     if ($student->photo && Storage::disk('public')->exists($student->photo)) {
-            //         Storage::disk('public')->delete($student->photo);
-            //     }
-            //     $data['photo'] = $request->file('photo')->store('photos_eleves', 'public');
-            // }
+        try {
+            DB::transaction(function () use ($data, $request, $student, &$newPhotoPath) {
+                if ($request->hasFile('photo')) {
+                    $directory = public_path('photos_eleves');
+                    if (! file_exists($directory)) {
+                        mkdir($directory, 0755, true);
+                    }
 
-            // 1. Gestion de la Photo (Remplacement)
-            if ($request->hasFile('photo')) {
+                    $file = $request->file('photo');
+                    $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+                    $filename = Str::uuid().'.'.$extension;
 
-                // Supprimer l'ancienne photo si elle existe
-                if ($student->photo && file_exists(public_path($student->photo))) {
-                    unlink(public_path($student->photo));
+                    $file->move($directory, $filename);
+                    $newPhotoPath = 'photos_eleves/'.$filename;
+                    $data['photo'] = $newPhotoPath;
                 }
 
-                // Créer le dossier public/photos_eleves s'il n'existe pas
-                $directory = public_path('photos_eleves');
+                $student->update([
+                    'nom' => strtoupper($data['nom']),
+                    'prenom' => $data['prenom'],
+                    'date_naissance' => $data['date_naissance'],
+                    'sexe' => $data['sexe'],
+                    'lieu_naissance' => $data['lieu_naissance'] ?? $student->lieu_naissance,
+                    'telephone_parent' => $data['telephone_parent'] ?? $student->telephone_parent,
+                    'adresse' => $data['adresse'] ?? $student->adresse,
+                    'photo' => $data['photo'] ?? $student->photo,
+                    'name_father' => $data['name_father'] ?? $student->name_father,
+                    'name_mother' => $data['name_mother'] ?? $student->name_mother,
+                ]);
 
-                if (! file_exists($directory)) {
-                    mkdir($directory, 0755, true);
+                $actifYear = Year::where('est_active', true)->first();
+                if ($actifYear) {
+                    $enrollment = Inscription::where('eleve_id', $student->id)
+                        ->where('annee_scolaire_id', $actifYear->id)
+                        ->first();
+
+                    if ($enrollment) {
+                        $enrollment->update(['classe_id' => $request->classe_id]);
+                    }
                 }
+            });
 
-                // Générer un nom unique
-                $filename = Str::uuid().'.'.
-                    $request->file('photo')->getClientOriginalExtension();
-
-                // Déplacer la nouvelle photo directement dans public/
-                $request->file('photo')->move($directory, $filename);
-
-                // Chemin enregistré en base
-                $data['photo'] = 'photos_eleves/'.$filename;
+            // Supprime l'ancienne photo uniquement après succès de la transaction
+            if ($newPhotoPath && $oldPhotoPath && $oldPhotoPath !== $newPhotoPath) {
+                $fullOldPath = public_path($oldPhotoPath);
+                if (is_file($fullOldPath)) {
+                    @unlink($fullOldPath);
+                }
             }
 
-            // 2. Mise à jour de l'élève
-            $student->update([
-                'nom' => strtoupper($data['nom']),
-                'prenom' => $data['prenom'],
-                'date_naissance' => $data['date_naissance'],
-                'sexe' => $data['sexe'],
-                'lieu_naissance' => $data['lieu_naissance'] ?? $student->lieu_naissance,
-                'telephone_parent' => $data['telephone_parent'] ?? $student->telephone_parent,
-                'adresse' => $data['adresse'] ?? $student->adresse,
-                'photo' => $data['photo'] ?? $student->photo,
-                'name_father' => $data['name_father'] ?? $student->name_father,
-                'name_mother' => $data['name_mother'] ?? $student->name_mother,
+            Log::info('Student updated', [
+                'student_id' => $student->id,
+                'photo_updated' => (bool) $newPhotoPath,
+                'user_id' => auth()->id(),
             ]);
 
-            // 3. Mise à jour de la Classe (Inscription)
-            // On cherche l'inscription de l'année active pour cet élève
-            $actifYear = Year::where('est_active', true)->first();
-
-            if ($actifYear) {
-                $enrollment = Inscription::where('eleve_id', $student->id)
-                    ->where('annee_scolaire_id', $actifYear->id)
-                    ->first();
-
-                if ($enrollment) {
-                    $enrollment->update(['classe_id' => $request->classe_id]);
-                }
+            return redirect()
+                ->route('admin.students.show', $student->id)
+                ->with('success', "Le dossier de {$student->nom} a été mis à jour.");
+        } catch (\Throwable $e) {
+            if ($newPhotoPath && is_file(public_path($newPhotoPath))) {
+                @unlink(public_path($newPhotoPath));
             }
 
-            return redirect()->route('admin.students.show', $student->id)
-                ->with('success', "Le dossier de {$student->nom} a été mis à jour.");
-        });
+            Log::error('Student update failed', [
+                'student_id' => $student->id,
+                'user_id' => auth()->id(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()
+                ->withInput()
+                ->withErrors(['photo' => "Impossible d'enregistrer la photo ou les modifications."]);
+        }
     }
 
     public function destroy($id)
