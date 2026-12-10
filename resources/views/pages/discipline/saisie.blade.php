@@ -3,19 +3,49 @@
 @section('content')
     <div class="container mx-auto p-6">
         <!-- Header avec style professionnel -->
-        <div class="mb-6">
-            <h2 class="text-2xl font-bold text-foreground">
-                <a href="{{ route('discipline.index') }}" title="Retour à la liste des classes"
-                    aria-label="Retour à la liste des classes" class="text-primary hover:underline">
-                    <x-lucide-arrow-left class="inline-block w-5 h-5 mr-2" />
+
+        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+
+            <div>
+                <h2 class="text-2xl font-bold text-foreground">
+                    <a href="{{ route('discipline.index') }}" title="Retour aux classes" class="text-primary hover:opacity-70">
+                        <x-lucide-arrow-left class="inline-block w-5 h-5 mr-2" />
+                    </a>
+                    Saisie disciplinaire
+                </h2>
+
+                <p class="text-sm text-muted-foreground mt-1">
+                    Classe :
+                    <span class="font-semibold text-primary">{{ $classe->nom }}</span>
+                    <span class="mx-1">·</span>
+                    Trimestre :
+                    <span class="font-semibold text-primary">{{ $trimester->nom }}</span>
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+
+                <a href="{{ route('discipline.pdf', [
+                    'classe_id' => $classe->id,
+                    'trimestre_id' => $trimester->id,
+                ]) }}"
+                    target="_blank"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-card text-foreground text-sm font-semibold hover:bg-secondary transition-colors">
+
+                    <x-lucide-printer class="w-4 h-4" />
+                    Imprimer
                 </a>
-                Saisie Disciplinaire
-            </h2>
-            <p class="text-sm text-muted-foreground mt-1">
-                Classe : <span class="font-semibold text-primary">{{ $classe->nom }}</span> |
-                Trimestre : <span class="font-semibold text-primary">{{ $trimester->nom }}</span>
-            </p>
+
+                {{-- <button type="submit" form="disciplineForm"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity shadow-sm">
+
+                    <x-lucide-save class="w-4 h-4" />
+                    Enregistrer
+                </button> --}}
+
+            </div>
         </div>
+
         @if ($errors->any())
             <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
                 <ul>

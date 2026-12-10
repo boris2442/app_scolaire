@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Classe;
 use App\Models\Inscription;
+use App\Models\School;
 use App\Models\SuiviDisciplinaire;
 use App\Models\Trimestre;
 use App\Services\ScolariteService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -112,4 +114,87 @@ class DisciplineController extends Controller
             return back()->withErrors(['error' => 'Une erreur est survenue lors de l\'enregistrement : '.$e->getMessage()]);
         }
     }
+
+
+
+
+
+
+
+
+
+public function impression(Request $request)
+{
+    $request->validate([
+        'classe_id' => 'required|exists:classes,id',
+        'trimestre_id' => 'required|exists:trimestres,id',
+    ]);
+
+    $annee = $this->scolarite->getactifYear();
+
+    $classe = Classe::findOrFail($request->classe_id);
+    $trimester = Trimestre::findOrFail($request->trimestre_id);
+    $school = School::first();
+
+    $enrollments = Inscription::where('classe_id', $classe->id)
+        ->where('annee_scolaire_id', $annee->id)
+        ->with([
+            'eleve',
+            'suivi' => function ($query) use ($trimester) {
+                $query->where('trimestre_id', $trimester->id);
+            }
+        ])
+        ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+        ->orderBy('eleves.nom')
+        ->orderBy('eleves.prenom')
+        ->select('inscriptions.*')
+        ->get();
+
+    return view('pages.discipline.impression', compact(
+        'enrollments',
+        'classe',
+        'trimester',
+        'school'
+    ));
+}
+
+
+public function exporterPdf(Request $request)
+{
+    $request->validate([
+        'classe_id' => 'required|exists:classes,id',
+        'trimestre_id' => 'required|exists:trimestres,id',
+    ]);
+
+    $annee = $this->scolarite->getactifYear();
+
+    $classe = Classe::findOrFail($request->classe_id);
+    $trimester = Trimestre::findOrFail($request->trimestre_id);
+    $school = School::first();
+
+    $enrollments = Inscription::where('classe_id', $classe->id)
+        ->where('annee_scolaire_id', $annee->id)
+        ->with([
+            'eleve',
+            'suivi' => function ($query) use ($trimester) {
+                $query->where('trimestre_id', $trimester->id);
+            }
+        ])
+        ->join('eleves', 'inscriptions.eleve_id', '=', 'eleves.id')
+        ->orderBy('eleves.nom')
+        ->orderBy('eleves.prenom')
+        ->select('inscriptions.*')
+        ->get();
+
+    $pdf = Pdf::loadView('pages.discipline.pdf', compact(
+        'enrollments',
+        'classe',
+        'trimester',
+        'school',
+        'annee'
+    ))->setPaper('a4', 'landscape');
+
+    return $pdf->download('etat-disciplinaire.pdf');
+}
+
 }

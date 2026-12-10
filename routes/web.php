@@ -105,7 +105,10 @@ Route::middleware('scolarite.coherence')->group(function () {
             Route::prefix('discipline')->name('discipline.')->group(function () {
                 Route::get('/selection', [DisciplineController::class, 'index'])->name('index');
                 Route::get('/saisie', [DisciplineController::class, 'saisie'])->name('saisie');
+                Route::get('/download/pdf', [DisciplineController::class, 'exporterPdf'])
+                    ->name('pdf');
                 Route::post('/store', [DisciplineController::class, 'store'])->name('store');
+
             });
         });
 
@@ -136,13 +139,13 @@ Route::middleware('scolarite.coherence')->group(function () {
         Route::get('/admin/report/class/{classe_id}/print/{trimestre_id}', [BulletinPrintController::class, 'printClasse'])
             ->name('admin.bulletins.imprimer-classe');
 
-            Route::get('/admin/report/class/{classe_id}/print-annual', [BulletinPrintController::class, 'imprimerClasseAnnuel'])
+        Route::get('/admin/report/class/{classe_id}/print-annual', [BulletinPrintController::class, 'imprimerClasseAnnuel'])
             ->name('admin.bulletins.imprimer-classe-annuel');
 
         Route::get('/admin/report/student/{inscriptionId}/print/{trimestreId}', [BulletinPrintController::class, 'printStudent'])
             ->name('admin.bulletins.imprimer-eleve');
-Route::get('/admin/classes/{classeId}/recapitulatif-conseil', [BulletinPrintController::class, 'imprimerRecapitulatifConseil'])
-    ->name('admin.reports.recapitulatif-conseil');
+        Route::get('/admin/classes/{classeId}/recapitulatif-conseil', [BulletinPrintController::class, 'imprimerRecapitulatifConseil'])
+            ->name('admin.reports.recapitulatif-conseil');
         Route::get('/admin/report/classe/{classeId}/trimestre/{trimestreId}/stats', [BulletinPrintController::class, 'imprimerStatsClasse'])
             ->name('admin.bulletins.download-stats');
 
@@ -277,8 +280,6 @@ Route::get('/admin/classes/{classeId}/recapitulatif-conseil', [BulletinPrintCont
         ->name('stats.globales.pdf')
         ->middleware(['auth']);
 });
-
-
 
 Route::middleware(['auth'])->group(function () {
     Route::post('/feedbacks', [FeedbackController::class, 'store'])
