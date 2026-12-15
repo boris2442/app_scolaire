@@ -56,7 +56,13 @@
 
 
 
-
+{{-- @if (request()->filled('classe_id'))
+    <a href="{{ route('admin.students.cards.print', ['classe_id' => request('classe_id'), 'annee_id' => $actifYear->id]) }}"
+       target="_blank"
+       class="px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg">
+        Imprimer les cartes
+    </a>
+@endif --}}
 
 
                         {{-- On n'affiche le bouton d'impression que si une classe est filtrée --}}
@@ -65,6 +71,13 @@
                                 target="_blank"
                                 class="flex items-center gap-3 px-4 py-2 text-sm text-primary font-bold hover:bg-primary/10 transition-colors">
                                 <x-lucide-printer class="w-4 h-4" /> Imprimer cette classe
+                            </a>
+
+
+
+                            <a href="{{ route('admin.students.cards.print', ['classe_id' => request('classe_id'), 'annee_id' => $actifYear->id]) }}"
+                                target="_blank" class="px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg">
+                                Imprimer les cartes
                             </a>
                         @else
                             <div class="px-4 py-2 text-[10px] text-muted-foreground italic">
@@ -306,6 +319,11 @@
                     <a href="{{ route('admin.eleves.imprimer', ['classe_id' => request('classe_id')]) }}" target="_blank"
                         class="flex items-center gap-3 px-4 py-2 text-sm  hover:bg-primary/10 transition-colors bg-blue-700 text-white rounded">
                         <x-lucide-printer class="w-4 h-4" /> Imprimer cette classe
+                    </a>
+
+                    <a href="{{ route('admin.students.cards.print', ['classe_id' => request('classe_id'), 'annee_id' => $actifYear->id]) }}"
+                        target="_blank" class="px-4 py-2 bg-red-500 text-white text-sm font-semibold rounded-lg">
+                        Imprimer les cartes
                     </a>
                 @else
                     <div class="px-4 py-2 text-[10px] text-muted-foreground italic">

@@ -170,6 +170,9 @@ Route::middleware('scolarite.coherence')->group(function () {
         Route::get('admin/student/print', [StudentController::class, 'imprimer'])->name('admin.eleves.imprimer');
         Route::get('admin/students/export/', [StudentControllerExport::class, 'export'])->name('admin.students.export');
         Route::get('admin/inscriptions/export/', [ExportInscriptionController::class, 'export'])->name('admin.inscriptions.export');
+        // Exportation des cartes de visite des élèves
+        Route::get('admin/students/cards/print', [StudentController::class, 'printCards'])->name('admin.students.cards.print');
+        // Route::get('admin/students/cards/export', [StudentController::class, 'exportCards'])->name('admin.students.cards.export');
         Route::get('admin/teachers/export/', [TeacherExportController::class, 'export'])->name('admin.teachers.export');
 
         Route::prefix('settings/academic')->name('settings.academique.')->group(function () {

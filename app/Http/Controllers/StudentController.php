@@ -119,8 +119,6 @@ class StudentController extends Controller
     {
         $data = $request->validated();
 
-     
-
         if ($request->hasFile('photo')) {
 
             $directory = public_path('photos_eleves');
@@ -213,72 +211,6 @@ class StudentController extends Controller
             'enrollmentNow'
         ));
     }
-
-    // public function update(StudentRequest $request, $id)
-    // {
-    //     $student = Student::findOrFail($id);
-    //     $data = $request->validated();
-
-    //     return DB::transaction(function () use ($data, $request, $student) {
-
-    //         // 1. Gestion de la Photo (Remplacement)
-    //         if ($request->hasFile('photo')) {
-
-    //             // Supprimer l'ancienne photo si elle existe
-    //             if ($student->photo && file_exists(public_path($student->photo))) {
-    //                 unlink(public_path($student->photo));
-    //             }
-
-    //             // Créer le dossier public/photos_eleves s'il n'existe pas
-    //             $directory = public_path('photos_eleves');
-
-    //             if (! file_exists($directory)) {
-    //                 mkdir($directory, 0755, true);
-    //             }
-
-    //             // Générer un nom unique
-    //             $filename = Str::uuid().'.'.
-    //                 $request->file('photo')->getClientOriginalExtension();
-
-    //             // Déplacer la nouvelle photo directement dans public/
-    //             $request->file('photo')->move($directory, $filename);
-
-    //             // Chemin enregistré en base
-    //             $data['photo'] = 'photos_eleves/'.$filename;
-    //         }
-
-    //         // 2. Mise à jour de l'élève
-    //         $student->update([
-    //             'nom' => strtoupper($data['nom']),
-    //             'prenom' => $data['prenom'],
-    //             'date_naissance' => $data['date_naissance'],
-    //             'sexe' => $data['sexe'],
-    //             'lieu_naissance' => $data['lieu_naissance'] ?? $student->lieu_naissance,
-    //             'telephone_parent' => $data['telephone_parent'] ?? $student->telephone_parent,
-    //             'adresse' => $data['adresse'] ?? $student->adresse,
-    //             'photo' => $data['photo'] ?? $student->photo,
-    //             'name_father' => $data['name_father'] ?? $student->name_father,
-    //             'name_mother' => $data['name_mother'] ?? $student->name_mother,
-    //         ]);
-
-    //         // 3. Mise à jour de la Classe (Inscription)
-    //         // On cherche l'inscription de l'année active pour cet élève
-    //         $actifYear = Year::where('est_active', true)->first();
-
-    //         if ($actifYear) {
-    //             $enrollment = Inscription::where('eleve_id', $student->id)
-    //                 ->where('annee_scolaire_id', $actifYear->id)
-    //                 ->first();
-
-    //             if ($enrollment) {
-    //                 $enrollment->update(['classe_id' => $request->classe_id]);
-    //             }
-    //         }
-
-    //         return redirect()->route('admin.students.show', $student->id)
-    //             ->with('success', "Le dossier de {$student->nom} a été mis à jour.");
-    //     });
-    // }
 
     public function update(StudentRequest $request, $id)
     {
@@ -461,4 +393,223 @@ class StudentController extends Controller
             dd('Erreur critique : '.$e->getMessage());
         }
     }
+
+    // public function printCards(Request $request)
+    // {
+    //     $request->validate([
+    //         'classe_id' => ['required', 'integer', 'exists:classes,id'],
+    //     ]);
+
+    //     $anneeId = $request->input('annee_id');
+    //     $actifYear = $anneeId
+    //         ? Year::findOrFail($anneeId)
+    //         : Year::where('est_active', true)->firstOrFail();
+
+    //     $classe = Classe::findOrFail($request->classe_id);
+
+    //     $students = Student::whereHas('inscriptions', function ($q) use ($actifYear, $classe) {
+    //         $q->where('annee_scolaire_id', $actifYear->id)
+    //             ->where('classe_id', $classe->id);
+    //     })
+    //         ->with(['inscriptions' => function ($q) use ($actifYear, $classe) {
+    //             $q->where('annee_scolaire_id', $actifYear->id)
+    //                 ->where('classe_id', $classe->id)
+    //                 ->with('classe');
+    //         }])
+    //         ->orderBy('nom')
+    //         ->orderBy('prenom')
+    //         ->get();
+
+    //     if ($students->isEmpty()) {
+    //         return back()->withErrors(['classe_id' => "Aucun élève dans {$classe->nom} pour cette année."]);
+    //     }
+
+    //     $etablissement = School::first();
+    //     $chunks = $students->chunk(10);
+
+    //     // 3. Génération du PDF
+    //     $pdf = \PDF::loadView(
+    //         'pages.students.pdf.cards-pdf',
+    //         compact('chunks', 'actifYear', 'classe', 'etablissement')
+    //     )->setPaper('a4', 'portrait');
+
+    //     // 4. Téléchargement
+    //     $fileName = Str::slug('cartes '.$classe->nom).'.pdf';
+
+    //     return $pdf->download($fileName);
+    // }
+
+
+
+
+//     public function printCards(Request $request)
+// {
+//     $request->validate([
+//         'classe_id' => ['required', 'integer', 'exists:classes,id'],
+//         'annee_id' => ['nullable', 'integer'],
+//     ]);
+
+//     $anneeId = $request->input('annee_id');
+
+//     $actifYear = $anneeId
+//         ? Year::findOrFail($anneeId)
+//         : Year::where('est_active', true)->firstOrFail();
+
+//     $classe = Classe::findOrFail($request->input('classe_id'));
+
+//     // whereHas filtre les élèves sans charger inutilement toutes leurs inscriptions.
+//     // La classe affichée dans la carte est celle qui vient d'être sélectionnée.
+//     $students = Student::query()
+//         ->whereHas('inscriptions', function ($query) use ($actifYear, $classe) {
+//             $query->where('annee_scolaire_id', $actifYear->id)
+//                 ->where('classe_id', $classe->id);
+//         })
+//         ->orderBy('nom')
+//         ->orderBy('prenom')
+//         ->get();
+//         // dd($students);
+
+//     if ($students->isEmpty()) {
+//         return back()->withErrors([
+//             'classe_id' => "Aucun élève dans {$classe->nom} pour cette année.",
+//         ]);
+//     }
+
+//     $etablissement = School::query()->first();
+//     $chunks = $students->chunk(10);
+
+//     $pdf = \PDF::loadView(
+//         'pages.students.pdf.cards-pdf',
+//         compact('chunks', 'actifYear', 'classe', 'etablissement')
+//     )->setPaper('a4', 'portrait');
+
+//     $fileName = Str::slug('cartes ' . $classe->nom) . '.pdf';
+
+//     return $pdf->download($fileName);
+// }
+
+
+
+
+
+// public function printCards(Request $request)
+// {
+//     $validated = $request->validate([
+//         'classe_id' => ['required', 'integer', 'exists:classes,id'],
+//         'annee_id' => ['nullable', 'integer'],
+//     ]);
+
+//     $actifYear = !empty($validated['annee_id'])
+//         ? Year::findOrFail($validated['annee_id'])
+//         : Year::where('est_active', true)->firstOrFail();
+
+//     $classe = Classe::findOrFail($validated['classe_id']);
+
+//     // Un élève est retenu s'il possède une inscription dans la classe et l'année sélectionnées.
+//     $students = Student::query()
+//         ->whereHas('inscriptions', function ($query) use ($actifYear, $classe) {
+//             $query->where('annee_scolaire_id', $actifYear->id)
+//                 ->where('classe_id', $classe->id);
+//         })
+//         ->orderBy('nom')
+//         ->orderBy('prenom')
+//         ->get();
+
+//     if ($students->isEmpty()) {
+//         return back()->withErrors([
+//             'classe_id' => "Aucun élève dans {$classe->nom} pour cette année scolaire.",
+//         ]);
+//     }
+
+//     // Diagnostic utile : permet de vérifier combien d'élèves passent réellement le filtre.
+//     \Log::info('Génération des cartes scolaires', [
+//         'classe_id' => $classe->id,
+//         'annee_scolaire_id' => $actifYear->id,
+//         'nombre_eleves' => $students->count(),
+//     ]);
+
+//     $etablissement = School::query()->first();
+
+//     // Chaque groupe de 10 élèves correspond à une feuille A4 (2 colonnes x 5 lignes).
+//     $chunks = $students->chunk(10);
+
+//     $pdf = \PDF::loadView(
+//         'pages.students.pdf.cards-pdf',
+//         compact('chunks', 'actifYear', 'classe', 'etablissement')
+//     )->setPaper('a4', 'portrait');
+
+//     $fileName = Str::slug('cartes ' . $classe->nom) . '.pdf';
+
+//     return $pdf->download($fileName);
+// }
+
+
+
+
+public function printCards(Request $request)
+{
+    $validated = $request->validate([
+        'classe_id' => ['required', 'integer', 'exists:classes,id'],
+        'annee_id'  => ['nullable', 'integer'],
+    ]);
+
+    $actifYear = !empty($validated['annee_id'])
+        ? Year::findOrFail($validated['annee_id'])
+        : Year::where('est_active', true)->firstOrFail();
+
+    $classe = Classe::findOrFail($validated['classe_id']);
+
+    // On sélectionne uniquement les colonnes réellement utilisées sur la carte.
+    // whereHas vérifie l'inscription sans dupliquer un élève dans le résultat.
+    $students = Student::query()
+        ->select([
+            'id',
+            'matricule',
+            'nom',
+            'prenom',
+            'photo',
+            'date_naissance',
+            'sexe',
+            'lieu_naissance',
+            'telephone_parent',
+            'name_father',
+            'name_mother',
+        ])
+        ->whereHas('inscriptions', function ($query) use ($actifYear, $classe) {
+            $query->where('annee_scolaire_id', $actifYear->id)
+                ->where('classe_id', $classe->id);
+        })
+        ->orderBy('nom')
+        ->orderBy('prenom')
+        ->get();
+
+    if ($students->isEmpty()) {
+        return back()->withErrors([
+            'classe_id' => "Aucun élève dans {$classe->nom} pour cette année scolaire.",
+        ]);
+    }
+
+    // Diagnostic : une page A4 peut contenir au maximum 10 vraies cartes.
+    // Ce journal permet de distinguer un effectif de 5 élèves d'un défaut de rendu PDF.
+    $chunks = $students->chunk(10)->values();
+
+    \Log::info('Impression des cartes scolaires', [
+        'classe_id'          => $classe->id,
+        'annee_scolaire_id'  => $actifYear->id,
+        'nombre_eleves'      => $students->count(),
+        'nombre_pages_prevu' => $chunks->count(),
+        'cartes_par_page'    => $chunks->map(fn ($chunk) => $chunk->count())->values()->all(),
+    ]);
+
+    $etablissement = School::query()->first();
+
+    $pdf = \PDF::loadView(
+        'pages.students.pdf.cards-pdf',
+        compact('chunks', 'actifYear', 'classe', 'etablissement')
+    )->setPaper('a4', 'portrait');
+
+    $fileName = Str::slug('cartes ' . $classe->nom) . '.pdf';
+
+    return $pdf->download($fileName);
+}
 }
